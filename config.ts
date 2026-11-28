@@ -8,4 +8,4 @@
 // Le nom de la compagnie et le logo affiches dans l'app ne sont PAS ici : ils
 // viennent de /api/configuration, donc du backoffice du client (ecran
 // « Parametres » du proprietaire).
-export const API_URL = 'http://192.168.1.107:8010/api';
+export const API_URL = 'https://stroseborlette.com/api';

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Loterie POS",
+    "name": "Ste Rose Borlette",
     "slug": "app-personnel",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -25,7 +25,7 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "softwareKeyboardLayoutMode": "resize",
-      "package": "com.stevy91.loteriepos",
+      "package": "com.shslotto.sterose",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
