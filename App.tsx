@@ -308,6 +308,12 @@ function EcranConnexion({ onConnecte }: { onConnecte: (u: Utilisateur) => void }
               source={{ uri: logoUrl }}
               style={styles.loginLogo}
               resizeMode="contain"
+              // Android ne decode pas le JPEG progressif sans cette option, et
+              // n'en dit rien : l'image reste blanche et onError ne part
+              // jamais. Le serveur reencode desormais les logos a l'arrivee,
+              // mais ceux televerses avant cette correction dorment encore sur
+              // les serveurs des clients.
+              progressiveRenderingEnabled
               onError={() => setLogoIllisible(true)}
             />
           </View>
