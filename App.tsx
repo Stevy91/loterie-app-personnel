@@ -267,28 +267,38 @@ function EcranConnexion({ onConnecte }: { onConnecte: (u: Utilisateur) => void }
 
   return (
     <View style={styles.loginFond}>
-      <StatusBar style="dark" />
+      {/* Le fond de cet ecran est bleu profond : une barre d'etat sombre y
+          deviendrait illisible. */}
+      <StatusBar style="light" />
 
-      {/* Fond : degrade doux + vagues bleues superposees en bas (plein ecran). */}
+      {/* Fond aux couleurs de la maison : bleu royal du logo, vagues rouges et
+          dorees en bas. Reprendre la palette du client plutot qu'un decor
+          generique -- c'est son enseigne que le vendeur voit au demarrage. */}
       <Svg style={StyleSheet.absoluteFill} viewBox="0 0 375 812" preserveAspectRatio="xMidYMid slice">
         <Defs>
-          <LinearGradient id="fondLogin" x1="0" y1="0" x2="0.35" y2="1">
-            <Stop offset="0" stopColor="#aebdd8" />
-            <Stop offset="0.42" stopColor="#eaf4f2" />
-            <Stop offset="1" stopColor="#6fd0cf" />
+          <LinearGradient id="fondLogin" x1="0" y1="0" x2="0.3" y2="1">
+            <Stop offset="0" stopColor="#0d2a6b" />
+            <Stop offset="0.45" stopColor="#1e46a8" />
+            <Stop offset="1" stopColor="#0a1f52" />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="375" height="812" fill="url(#fondLogin)" />
 
-        {/* Vagues : rubans diagonaux et fluides qui balaient vers le haut a droite. */}
-        <Path fill="#cddff2" opacity={0.8} d="M0,470 C100,520 210,548 300,512 C338,497 358,500 375,492 L375,812 L0,812 Z" />
-        <Path fill="#eaf3fb" opacity={0.55} d="M0,556 C120,508 230,468 375,500 L375,812 L0,812 Z" />
-        <Path fill="#86c1d9" opacity={0.55} d="M0,600 C120,556 230,602 320,588 C348,584 362,588 375,586 L375,812 L0,812 Z" />
+        {/* Une seule courbe, a peine plus claire que le fond. Elle donne de la
+            profondeur sans ajouter de couleur : l'ecran s'en tient au bleu du
+            logo, au blanc des champs, et a l'or du bouton. */}
+        <Path fill="#ffffff" opacity={0.05} d="M0,560 C110,512 240,470 375,506 L375,812 L0,812 Z" />
       </Svg>
 
       <View style={styles.loginContenu}>
         {logoUrl ? (
-          <Image source={{ uri: logoUrl }} style={styles.loginLogo} resizeMode="contain" />
+          // Le logo dans un disque blanc, de la meme forme que l'avatar qu'il
+          // remplace. Le disque est indispensable : la plupart des logos sont
+          // sur fond blanc et seraient illisibles poses directement sur le
+          // bleu, avec un coin carre qui jure avec le reste de l'ecran.
+          <View style={styles.loginLogoCercle}>
+            <Image source={{ uri: logoUrl }} style={styles.loginLogo} resizeMode="contain" />
+          </View>
         ) : (
           <View style={styles.loginAvatar}>
             <Ionicons name="person" size={42} color="#fff" />
@@ -322,7 +332,9 @@ function EcranConnexion({ onConnecte }: { onConnecte: (u: Utilisateur) => void }
         </View>
 
         <TouchableOpacity style={styles.loginBouton} onPress={seConnecter} disabled={enCours} activeOpacity={0.85}>
-          {enCours ? <ActivityIndicator color="#fff" /> : <Text style={styles.loginBoutonTexte}>Se connecter</Text>}
+          {/* Bleu et non blanc : le bouton est dore, un sablier blanc y
+              disparaitrait. */}
+          {enCours ? <ActivityIndicator color="#0d2a6b" /> : <Text style={styles.loginBoutonTexte}>Se connecter</Text>}
         </TouchableOpacity>
       </View>
     </View>
@@ -356,7 +368,9 @@ const styles = StyleSheet.create({
   },
   loginFond: {
     flex: 1,
-    backgroundColor: '#cfe0ee',
+    // Meme bleu que le haut du degrade : le temps que le SVG se dessine, on
+    // ne voit pas un fond clair clignoter.
+    backgroundColor: '#0d2a6b',
     overflow: 'hidden',
   },
   loginContenu: {
@@ -369,31 +383,51 @@ const styles = StyleSheet.create({
     width: 84,
     height: 84,
     borderRadius: 42,
-    backgroundColor: '#123a63',
+    // Blanc, pas rouge : cet avatar ne s'affiche que tant qu'aucun logo n'a
+    // ete televerse, et une couleur de plus chargerait l'ecran pour rien.
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 44,
-    shadowColor: '#0b2540',
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  loginLogoCercle: {
+    width: 124,
+    height: 124,
+    borderRadius: 62,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    marginBottom: 40,
+    shadowColor: '#000',
     shadowOpacity: 0.3,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
   loginLogo: {
-    width: 150,
-    height: 90,
-    borderRadius: 16,
-    marginBottom: 36,
-    
-    padding: 6,
+    // Plus petit que le disque : un logo large doit respirer a l'interieur
+    // plutot que toucher le bord arrondi.
+    width: 96,
+    height: 96,
   },
   loginChamp: {
     width: '100%',
     height: 52,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.4)',
+    // Champs presque opaques : sur un fond sombre, un champ translucide rend
+    // le texte saisi illisible en plein soleil, et un vendeur tape son mot de
+    // passe dehors.
+    backgroundColor: 'rgba(255,255,255,0.94)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.55)',
+    borderColor: 'rgba(255,255,255,0.75)',
     paddingHorizontal: 18,
     justifyContent: 'center',
     marginBottom: 16,
@@ -412,18 +446,21 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 54,
     borderRadius: 28,
-    backgroundColor: '#8c9bf7',
+    // L'or du ruban du logo. Sur le bleu profond, il ressort plus que le
+    // rouge, qui sert deja aux vagues du bas.
+    backgroundColor: '#f5b301',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 14,
-    shadowColor: '#5b6ef5',
+    shadowColor: '#000',
     shadowOpacity: 0.35,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 5 },
     elevation: 5,
   },
   loginBoutonTexte: {
-    color: '#fff',
+    // Bleu du logo sur l'or du bouton : du blanc sur ce jaune serait illisible.
+    color: '#0d2a6b',
     fontWeight: '700',
     fontSize: 16,
   },
