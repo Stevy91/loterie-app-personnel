@@ -422,7 +422,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
+    // Pas d'overflow: 'hidden'. Combine a borderRadius, Android decoupe
+    // l'enfant par un trace arrondi -- et sur Android 7 (le Sunmi V2s du
+    // client) l'image n'etait alors plus dessinee du tout : un disque blanc
+    // vide, sans la moindre erreur. L'accueil, qui pose son Image sans
+    // emballage, l'a toujours affichee ; cet ecran, jamais.
+    //
+    // Le decoupage ne servait a rien : l'image fait 96 px au centre d'un
+    // disque de 124, elle ne touche jamais le bord arrondi.
     marginBottom: 40,
     shadowColor: '#000',
     shadowOpacity: 0.3,
