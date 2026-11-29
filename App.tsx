@@ -235,6 +235,11 @@ function EcranConnexion({ onConnecte }: { onConnecte: (u: Utilisateur) => void }
   const [enCours, setEnCours] = useState(false);
   const [nomCompagnie, setNomCompagnie] = useState<string | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  // Le serveur peut annoncer un logo que l'appareil n'arrive pas a charger :
+  // fichier encore inaccessible, reseau coupe au mauvais moment. Sans ce
+  // temoin, l'ecran garde un disque blanc vide -- vu sur le terminal du
+  // client. On retombe alors sur l'avatar, qui a au moins du sens.
+  const [logoIllisible, setLogoIllisible] = useState(false);
 
   useEffect(() => {
     fetchAvecTimeout(`${API_URL}/configuration?_=${Date.now()}`, {
@@ -244,6 +249,8 @@ function EcranConnexion({ onConnecte }: { onConnecte: (u: Utilisateur) => void }
       .then((data) => {
         setNomCompagnie(data.app_name ?? null);
         setLogoUrl(data.logo_url ?? null);
+        // Nouvelle adresse : on redonne sa chance a l'image.
+        setLogoIllisible(false);
       })
       .catch(() => {});
   }, []);
@@ -291,13 +298,18 @@ function EcranConnexion({ onConnecte }: { onConnecte: (u: Utilisateur) => void }
       </Svg>
 
       <View style={styles.loginContenu}>
-        {logoUrl ? (
+        {logoUrl && !logoIllisible ? (
           // Le logo dans un disque blanc, de la meme forme que l'avatar qu'il
           // remplace. Le disque est indispensable : la plupart des logos sont
           // sur fond blanc et seraient illisibles poses directement sur le
           // bleu, avec un coin carre qui jure avec le reste de l'ecran.
           <View style={styles.loginLogoCercle}>
-            <Image source={{ uri: logoUrl }} style={styles.loginLogo} resizeMode="contain" />
+            <Image
+              source={{ uri: logoUrl }}
+              style={styles.loginLogo}
+              resizeMode="contain"
+              onError={() => setLogoIllisible(true)}
+            />
           </View>
         ) : (
           <View style={styles.loginAvatar}>
@@ -410,7 +422,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
+    // Pas d'elevation ici. Combinee a overflow: 'hidden', Android dessine
+    // l'ombre d'apres le rectangle de la vue et non d'apres le cercle : il
+    // apparaissait un carre plus clair derriere le disque, visible sur le
+    // terminal du client. L'ombre iOS ci-dessus suffit.
   },
   loginLogo: {
     // Plus petit que le disque : un logo large doit respirer a l'interieur
