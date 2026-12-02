@@ -1,6 +1,17 @@
 export interface Loterie {
   id: number;
   nom: string;
+  /**
+   * Image de la zone, servie par le backoffice. Elle vient du logo televerse
+   * sur la loterie, ou a defaut d'un logo livre reconnu par le nom. Null si la
+   * zone n'en a aucun.
+   */
+  logo_url?: string | null;
+  /**
+   * Vrai si l'image a ete televersee depuis le backoffice. Faux pour un logo
+   * livre, que l'app possede deja en local et sait afficher hors ligne.
+   */
+  logo_personnalise?: boolean;
   heure_ouverture: string;
   heure_fermeture: string;
   is_active: boolean;

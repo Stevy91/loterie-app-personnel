@@ -69,14 +69,35 @@ export default function EcranNumeroGagnant({ onRetour }: Props) {
   // "Texas Matin" et "TEXAS Soir" tombent dans la meme carte, meme si la casse
   // ou le libelle exact different. Sinon on regroupe par nom de base normalise.
   const groupes = (() => {
-    const map = new Map<string, { cle: string; logo: ReturnType<typeof require> | null; base: string; tirages: Tirage[] }>();
+    type Source = ReturnType<typeof require> | { uri: string };
+    const map = new Map<string, { cle: string; logo: Source | null; base: string; tirages: Tirage[] }>();
+
     for (const tirage of tirages) {
       const { base } = separerNomEtMoment(tirage.loterie.nom);
       const marque = LOGOS_LOTERIE.find((l) => base.toLowerCase().includes(l.motcle));
       const cle = marque?.motcle ?? base.toLowerCase();
+
+      // L'image EMBARQUEE d'abord quand la zone en a une : elle s'affiche sans
+      // reseau, ce qui compte sur un POS en bord de route. Le serveur ne sert
+      // que ce que l'app ne peut pas connaitre -- une image televersee depuis
+      // le backoffice, ou une zone creee apres la publication de l'app.
+      //
+      // L'ordre inverse couterait les logos hors ligne : le serveur renvoie
+      // une adresse meme pour les logos livres, et l'app irait la chercher sur
+      // le reseau au lieu d'utiliser le fichier qu'elle a sous la main.
+      const distant = tirage.loterie.logo_url;
+      const prefererDistant = tirage.loterie.logo_personnalise || !marque;
+      const logo: Source | null = (prefererDistant && distant)
+        ? { uri: distant }
+        : (marque?.source ?? (distant ? { uri: distant } : null));
+
       if (!map.has(cle)) {
-        map.set(cle, { cle, logo: marque?.source ?? null, base, tirages: [] });
+        map.set(cle, { cle, logo, base, tirages: [] });
+      } else if (!map.get(cle)!.logo && logo) {
+        // Une zone du groupe a un logo, les autres non : on prend celui-la.
+        map.get(cle)!.logo = logo;
       }
+
       map.get(cle)!.tirages.push(tirage);
     }
     return Array.from(map.values());
