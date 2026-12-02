@@ -28,9 +28,31 @@ import { genererRecuHtml } from '../receipt';
 import { imprimerFichesSunmi } from '../sunmiPrint';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
 
+/**
+ * Fiche de depart, quand on arrive ici depuis « Rejouer » : les zones et les
+ * boules de la fiche d'origine, a modifier avant de valider.
+ *
+ * On passe des identifiants et non des objets : les zones et les types de jeu
+ * sont charges ici depuis le serveur, et ce sont ces objets-la qu'il faut
+ * utiliser. Reutiliser ceux de la fiche d'origine donnerait des doublons dans
+ * le selecteur de zones, l'egalite se faisant par reference.
+ */
+export interface FicheDeDepart {
+  tirageIds: number[];
+  mises: {
+    type_jeu_id: number;
+    numero: string;
+    numero_2?: string | null;
+    option_combinaison?: number | null;
+    montant: number;
+  }[];
+}
+
 interface Props {
   utilisateur: Utilisateur;
   onRetour: () => void;
+  /** Pre-remplissage venant de « Modifier avant de rejouer ». */
+  depart?: FicheDeDepart;
 }
 
 const DEVISE = 'HTG';
@@ -100,7 +122,7 @@ function nettoyerMontant(texte: string): string {
   return nettoye.slice(0, indexSeparateur + 1) + nettoye.slice(indexSeparateur + 1).replace(/[.,]/g, '');
 }
 
-export default function EcranCreerFiche({ utilisateur, onRetour }: Props) {
+export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props) {
   const paddingEntete = usePaddingEntete();
   // Marge basse : sur les POS avec barre de navigation logicielle (Sunmi V2s),
   // le dernier bouton du recu passait dessous et devenait inaccessible.
@@ -198,11 +220,61 @@ export default function EcranCreerFiche({ utilisateur, onRetour }: Props) {
       const dataTypesJeux: TypeJeu[] = await resTypesJeux.json();
       setTirages(dataTirages);
       setTypesJeux(dataTypesJeux);
-      setTirageSelectionnes(dataTirages[0] ? [dataTirages[0]] : []);
+
+      if (depart) {
+        appliquerFicheDeDepart(depart, dataTirages, dataTypesJeux);
+      } else {
+        setTirageSelectionnes(dataTirages[0] ? [dataTirages[0]] : []);
+      }
     } catch (e) {
       alerteSimple('Pas de connexion internet', messageErreurReseau(e));
     } finally {
       setChargement(false);
+    }
+  }
+
+  /**
+   * Repose la fiche d'origine dans l'ecran de vente, prete a etre modifiee.
+   *
+   * Les zones et les types de jeu sont ceux qui viennent d'etre charges : une
+   * ligne doit porter les MEMES objets que le selecteur, sinon la zone
+   * apparait deux fois et le total se calcule de travers.
+   *
+   * Une zone fermee depuis la vente d'origine, ou un type de jeu desactive
+   * entre-temps, est simplement ignore : mieux vaut une fiche incomplete que
+   * le vendeur complete, qu'une erreur qui le laisse sans rien.
+   */
+  function appliquerFicheDeDepart(fiche: FicheDeDepart, tirages: Tirage[], typesJeux: TypeJeu[]): void {
+    const zones = tirages.filter((t) => fiche.tirageIds.includes(t.id));
+    setTirageSelectionnes(zones.length > 0 ? zones : (tirages[0] ? [tirages[0]] : []));
+
+    const lignesDepart: Ligne[] = [];
+    let index = 0;
+
+    for (const zone of zones) {
+      for (const mise of fiche.mises) {
+        const typeJeu = typesJeux.find((t) => t.id === mise.type_jeu_id);
+        if (!typeJeu) continue;
+
+        lignesDepart.push({
+          localId: `${Date.now()}-depart-${zone.id}-${index++}`,
+          tirage: zone,
+          typeJeu,
+          numero: mise.numero,
+          numero2: mise.numero_2 ?? undefined,
+          optionCombinaison: mise.option_combinaison ?? undefined,
+          montant: mise.montant,
+        });
+      }
+    }
+
+    setLignes(lignesDepart);
+
+    if (zones.length < fiche.tirageIds.length) {
+      alerteSimple(
+        'Zone fermee',
+        "Une zone de la fiche d'origine n'est plus ouverte : elle a ete retiree. Verifie la fiche avant de valider."
+      );
     }
   }
 

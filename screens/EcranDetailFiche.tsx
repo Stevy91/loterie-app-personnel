@@ -9,6 +9,7 @@ import { obtenirNumeroSeriePosStocke, Utilisateur } from '../auth';
 import { obtenirConfiguration } from '../configuration';
 import { abregerMise, imprimerFichesSunmi } from '../sunmiPrint';
 import { Tirage, TicketResponse } from '../types';
+import EcranCreerFiche, { FicheDeDepart } from './EcranCreerFiche';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
 
 interface Props {
@@ -37,6 +38,14 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
   const [modalRejeu, setModalRejeu] = useState(false);
   const [tiragesOuverts, setTiragesOuverts] = useState<Tirage[]>([]);
   const [zonesChoisies, setZonesChoisies] = useState<number[]>([]);
+
+  // « Modifier avant de rejouer » : on repasse par l'ecran de vente, pre-rempli
+  // avec la fiche. Plutot que de bricoler un second editeur dans cette
+  // fenetre : l'ecran de vente sait deja ajouter, retirer, changer un montant,
+  // generer des mariages, et il applique les limites de mise. Un editeur de
+  // secours serait forcement moins complet, et il faudrait le maintenir en
+  // double.
+  const [ficheDeDepart, setFicheDeDepart] = useState<FicheDeDepart | null>(null);
 
   useEffect(() => {
     charger();
@@ -153,6 +162,17 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
     } finally {
       setEnCours(false);
     }
+  }
+
+  /**
+   * Ouvre l'ecran de vente avec la fiche dedans, au lieu de la creer
+   * directement. Le vendeur ajuste ce qu'il veut, puis valide la-bas.
+   */
+  function modifierAvantDeRejouer() {
+    if (zonesChoisies.length === 0) return;
+
+    setModalRejeu(false);
+    setFicheDeDepart({ tirageIds: zonesChoisies, mises: modeleDeMises() });
   }
 
   function basculerZone(id: number) {
@@ -276,6 +296,18 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
     } finally {
       setEnCours(false);
     }
+  }
+
+  // L'ecran de vente prend toute la place tant qu'on modifie la fiche. Le
+  // retour ramene ici, sur la fiche d'origine, qui n'a pas bouge.
+  if (ficheDeDepart) {
+    return (
+      <EcranCreerFiche
+        utilisateur={utilisateur}
+        depart={ficheDeDepart}
+        onRetour={() => setFicheDeDepart(null)}
+      />
+    );
   }
 
   if (chargement || !ticket) {
@@ -438,6 +470,19 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
               <Text style={styles.resumeTotal}>{totalRejeu.toFixed(2)} HTG</Text>
             </Text>
 
+            {/* Modifier avant de rejouer : meme fiche, mais ouverte dans
+                l'ecran de vente pour ajouter une boule, en retirer une ou
+                changer un montant. Sur sa propre ligne, et en second plan
+                visuel : « Rejouer » reste le geste courant. */}
+            <TouchableOpacity
+              style={[styles.boutonModifier, zonesChoisies.length === 0 && styles.boutonDesactive]}
+              onPress={modifierAvantDeRejouer}
+              disabled={zonesChoisies.length === 0}
+            >
+              <Ionicons name="create-outline" size={18} color="#2563eb" />
+              <Text style={styles.boutonModifierTexte}>Modifier avant de rejouer</Text>
+            </TouchableOpacity>
+
             <View style={styles.actionsModal}>
               <TouchableOpacity style={styles.boutonAnnuler} onPress={() => setModalRejeu(false)}>
                 <Text style={styles.boutonAnnulerTexte}>Annuler</Text>
@@ -557,6 +602,22 @@ const styles = StyleSheet.create({
   resumeTotal: {
     fontWeight: 'bold',
     color: '#0f172a',
+  },
+  boutonModifier: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 14,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#2563eb',
+  },
+  boutonModifierTexte: {
+    color: '#2563eb',
+    fontWeight: '700',
+    fontSize: 14,
   },
   actionsModal: {
     flexDirection: 'row',
