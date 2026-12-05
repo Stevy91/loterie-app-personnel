@@ -6,14 +6,22 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { appelApi } from '../api';
 import { Utilisateur } from '../auth';
+import SelecteurDate from '../composants/SelecteurDate';
 import { TicketResponse } from '../types';
 import EcranDetailFiche from './EcranDetailFiche';
+import { t as tr, useLangue } from '../i18n';
+
+/** La date au format attendu par l'API (AAAA-MM-JJ), au fuseau du terminal. */
+function versDateApi(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
 
 interface Props {
   utilisateur: Utilisateur;
 }
 
 export default function EcranScanner({ utilisateur }: Props) {
+  useLangue(); // redessine l'ecran quand la langue change
   const [permission, requestPermission] = useCameraPermissions();
   const [ticketId, setTicketId] = useState<number | null>(null);
   const [scanEnCours, setScanEnCours] = useState(false);
@@ -23,6 +31,11 @@ export default function EcranScanner({ utilisateur }: Props) {
   const [saisieVisible, setSaisieVisible] = useState(false);
   const [numeroSaisi, setNumeroSaisi] = useState('');
   const [rechercheEnCours, setRechercheEnCours] = useState(false);
+  // Le numero repart de TCK-0001 chaque matin : il ne designe une fiche qu'avec
+  // sa journee. Par defaut aujourd'hui -- le vendeur verifie presque toujours
+  // une fiche qu'il vient de vendre -- et la date imprimee sur la fiche permet
+  // de remonter plus loin.
+  const [dateFiche, setDateFiche] = useState(new Date());
 
   // Le detail d'une fiche scannee s'ouvre par-dessus la camera : le bouton
   // retour du POS revient au scanner plutot que de quitter l'onglet.
@@ -44,18 +57,21 @@ export default function EcranScanner({ utilisateur }: Props) {
     if (!numero) return;
     try {
       setRechercheEnCours(true);
-      const reponse = await appelApi(`/tickets/numero/${encodeURIComponent(numero)}`);
+      const reponse = await appelApi(
+        `/tickets/numero/${encodeURIComponent(numero)}?date=${versDateApi(dateFiche)}`
+      );
       if (!reponse.ok) {
-        setErreur('Aucune fiche ne correspond a ce numero.');
+        setErreur(tr('Aucune fiche ne correspond a ce numero.'));
         return;
       }
       const ticket: TicketResponse = await reponse.json();
       setSaisieVisible(false);
       setNumeroSaisi('');
+      setDateFiche(new Date());
       setErreur(null);
       setTicketId(ticket.id);
     } catch {
-      setErreur('Impossible de rechercher la fiche. Verifie ta connexion.');
+      setErreur(tr('Impossible de rechercher la fiche. Verifie ta connexion.'));
     } finally {
       setRechercheEnCours(false);
     }
@@ -83,7 +99,7 @@ export default function EcranScanner({ utilisateur }: Props) {
     // Le QR imprime contient "FICHE:{id}" ; on tolere aussi un simple nombre.
     const correspondance = resultat.data.match(/(\d+)/);
     if (!correspondance) {
-      setErreur("Ce QR code n'est pas une fiche valide.");
+      setErreur(tr("Ce QR code n'est pas une fiche valide."));
       setScanEnCours(false);
       return;
     }
@@ -93,7 +109,7 @@ export default function EcranScanner({ utilisateur }: Props) {
   if (!permission) {
     return (
       <View style={styles.centre}>
-        <Text style={styles.texte}>Chargement de la camera...</Text>
+        <Text style={styles.texte}>{tr('Chargement de la camera...')}</Text>
       </View>
     );
   }
@@ -102,9 +118,9 @@ export default function EcranScanner({ utilisateur }: Props) {
     return (
       <View style={styles.centre}>
         <Ionicons name="camera-outline" size={48} color="#ccc" />
-        <Text style={styles.texte}>Autorise l'acces a la camera pour scanner les fiches.</Text>
+        <Text style={styles.texte}>{tr("Autorise l'acces a la camera pour scanner les fiches.")}</Text>
         <TouchableOpacity style={styles.bouton} onPress={requestPermission}>
-          <Text style={styles.boutonTexte}>Autoriser la camera</Text>
+          <Text style={styles.boutonTexte}>{tr('Autoriser la camera')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -126,45 +142,57 @@ export default function EcranScanner({ utilisateur }: Props) {
       {/* Cadre de visee + consignes. box-none : le calque ne bloque pas les
           touches, mais ses enfants (le bouton) restent cliquables. */}
       <View style={styles.calque} pointerEvents="box-none">
-        <Text style={styles.titre}>Scanner une fiche</Text>
+        <Text style={styles.titre}>{tr('Scanner une fiche')}</Text>
         <View style={styles.cadre} />
-        <Text style={styles.consigne}>Vise le QR code au bas de la fiche</Text>
+        <Text style={styles.consigne}>{tr('Vise le QR code au bas de la fiche')}</Text>
 
         {/* Secours : saisir le numero de fiche a la main (centre, sous le texte) */}
         <TouchableOpacity style={styles.boutonManuel} onPress={() => setSaisieVisible(true)}>
           <Ionicons name="keypad-outline" size={18} color="#fff" />
-          <Text style={styles.boutonManuelTexte}>Saisir le numero</Text>
+          <Text style={styles.boutonManuelTexte}>{tr('Saisir le numero')}</Text>
         </TouchableOpacity>
       </View>
 
       {saisieVisible && (
         <View style={styles.fondSaisie}>
           <View style={styles.carteSaisie}>
-            <Text style={styles.titreSaisie}>Numero de la fiche</Text>
+            <Text style={styles.titreSaisie}>{tr('Numero de la fiche')}</Text>
             <TextInput
               style={styles.champSaisie}
-              placeholder="Ex: TCK-XXXXXXXX"
+              placeholder={tr('Ex: TCK-0586')}
               placeholderTextColor="#999"
               autoCapitalize="characters"
               autoFocus
               value={numeroSaisi}
               onChangeText={setNumeroSaisi}
             />
+
+            {/* Le meme numero existe une fois par jour : la date imprimee sur
+                la fiche dit de laquelle il s'agit. */}
+            <Text style={styles.labelDate}>{tr('Date imprimee sur la fiche')}</Text>
+            <SelecteurDate
+              date={dateFiche}
+              onChangerDate={setDateFiche}
+              style={styles.champDate}
+              texteStyle={styles.texteDate}
+            />
+
             <View style={styles.boutonsSaisie}>
               <TouchableOpacity
                 style={[styles.boutonSaisie, styles.boutonSaisieSecondaire]}
                 onPress={() => {
                   setSaisieVisible(false);
                   setNumeroSaisi('');
+                  setDateFiche(new Date());
                 }}
               >
-                <Text style={styles.boutonSaisieTexte}>Annuler</Text>
+                <Text style={styles.boutonSaisieTexte}>{tr('Annuler')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.boutonSaisie} onPress={ouvrirParNumero} disabled={rechercheEnCours}>
                 {rechercheEnCours ? (
                   <ActivityIndicator size="small" color="#fff" />
                 ) : (
-                  <Text style={styles.boutonSaisieTexte}>Ouvrir</Text>
+                  <Text style={styles.boutonSaisieTexte}>{tr('Ouvrir')}</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -181,7 +209,7 @@ export default function EcranScanner({ utilisateur }: Props) {
               setScanEnCours(false);
             }}
           >
-            <Text style={styles.barreErreurAction}>Reessayer</Text>
+            <Text style={styles.barreErreurAction}>{tr('Reessayer')}</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -310,6 +338,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     fontSize: 15,
     // Couleur explicite : sinon blanche en mode sombre, sur ce fond clair.
+    color: '#111827',
+  },
+  labelDate: {
+    marginTop: 14,
+    marginBottom: 6,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#6b7280',
+  },
+  champDate: {
+    borderWidth: 1.5,
+    borderColor: '#e5e7eb',
+    backgroundColor: '#f9fafb',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+  },
+  texteDate: {
+    fontSize: 15,
+    fontWeight: '600',
     color: '#111827',
   },
   boutonsSaisie: {

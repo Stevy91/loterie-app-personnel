@@ -26,6 +26,9 @@ import { obtenirConfiguration } from '../configuration';
 import { Ligne, Tirage, TypeJeu, TicketResponse } from '../types';
 import { genererRecuHtml } from '../receipt';
 import { imprimerFichesSunmi } from '../sunmiPrint';
+// « t » est deja pris dans ce fichier par une variable de ticket : on
+// importe la fonction de traduction sous le nom « tr ».
+import { t as tr, useLangue } from '../i18n';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
 
 /**
@@ -123,6 +126,7 @@ function nettoyerMontant(texte: string): string {
 }
 
 export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props) {
+  useLangue(); // redessine l ecran quand la langue change
   const paddingEntete = usePaddingEntete();
   // Marge basse : sur les POS avec barre de navigation logicielle (Sunmi V2s),
   // le dernier bouton du recu passait dessous et devenait inaccessible.
@@ -327,7 +331,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
 
     alerteConfirmation(
       'Supprimer la zone',
-      `Supprimer ${tirage.loterie.nom} et ses ${nb} ligne(s) deja saisie(s) ?`,
+      tr('Supprimer :zone et ses :nb ligne(s) deja saisie(s) ?', { zone: tirage.loterie.nom, nb }),
       retirer,
       'Oui'
     );
@@ -395,12 +399,12 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
     if (typeJeuSelectionne) {
       const typeJeu = typeJeuSelectionne;
       if (numeroSaisi.length !== typeJeu.nombre_chiffres) {
-        alerteSimple('Numero invalide', `Ce jeu demande ${typeJeu.nombre_chiffres} chiffres.`);
+        alerteSimple('Numero invalide', tr('Ce jeu demande :nb chiffres.', { nb: typeJeu.nombre_chiffres }));
         return;
       }
       const combinaisonManuelleJeu = typeJeu.est_combinaison && !typeJeu.generation_auto;
       if (combinaisonManuelleJeu && numero2.length !== typeJeu.nombre_chiffres) {
-        alerteSimple('2e numero invalide', `Ce jeu demande un 2e numero a ${typeJeu.nombre_chiffres} chiffres.`);
+        alerteSimple('2e numero invalide', tr('Ce jeu demande un 2e numero a :nb chiffres.', { nb: typeJeu.nombre_chiffres }));
         return;
       }
       const numero2Valeur = combinaisonManuelleJeu ? numero2 : undefined;
@@ -448,7 +452,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       alerteSimple(
         'Numero invalide',
         taillesJouables.length
-          ? `Aucun jeu ne correspond a ${numeroSaisi.length} chiffres. Jeux disponibles : ${taillesJouables.join(', ')} chiffres.`
+          ? tr('Aucun jeu ne correspond a :nb chiffres. Jeux disponibles : :tailles chiffres.', { nb: numeroSaisi.length, tailles: taillesJouables.join(', ') })
           : "Aucun type de jeu n'est configure dans le systeme."
       );
       return;
@@ -517,7 +521,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       const numeroAffiche = doublons[0].numero2 ? `${doublons[0].numero} x ${doublons[0].numero2}` : doublons[0].numero;
       alerteConfirmation(
         'Boule existe deja!',
-        `La boule ${label} ${numeroAffiche} existe deja. Ajouter ${montantNombre} au montant existant?`,
+        tr('La boule :label :numero existe deja. Ajouter :montant au montant existant?', { label, numero: numeroAffiche, montant: montantNombre }),
         appliquer,
         'Oui',
         'Non'
@@ -622,20 +626,20 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       // doit le savoir avant de taper une somme, pas apres.
       const combinaisons = typeJeuSelectionne ? nombreCombinaisonsLotto(typeJeuSelectionne) : 0;
       if (combinaisons > 0) {
-        return `Montant pour chaque lotto ${chiffres} (${combinaisons} combinaisons)`;
+        return tr('Montant pour chaque lotto :chiffres (:nb combinaisons)', { chiffres, nb: combinaisons });
       }
 
-      if (chiffres === 2) return 'Montant pour les boules paires';
+      if (chiffres === 2) return tr('Montant pour les boules paires');
 
       // Boules identiques : 10 numeros, multiplies par les options cochees.
       const lignes = 10 * (estJeuAOptions(chiffres) ? optionsLotto.length : 1);
-      return `Montant pour les boules lotto ${chiffres} auto (${lignes} lignes)`;
+      return tr('Montant pour les boules lotto :chiffres auto (:nb lignes)', { chiffres, nb: lignes });
     }
-    if (mode === 'marriage') return 'Montant pour chaque Marriage (combinaisons automatiques)';
-    if (mode === 'reverse') return 'Montant pour chaque Reverse (numeros inverses des boules deja jouees)';
+    if (mode === 'marriage') return tr('Montant pour chaque Marriage (combinaisons automatiques)');
+    if (mode === 'reverse') return tr('Montant pour chaque Reverse (numeros inverses des boules deja jouees)');
     const finParChiffre = mode?.match(/^p(\d)$/);
-    if (finParChiffre) return `Montant pour les boules qui terminent par ${finParChiffre[1]}`;
-    return `Montant pour ${typeJeuSelectionne?.nom ?? ''}`;
+    if (finParChiffre) return tr('Montant pour les boules qui terminent par :chiffre', { chiffre: finParChiffre[1] });
+    return tr('Montant pour :jeu', { jeu: typeJeuSelectionne?.nom ?? '' });
   }
 
   function genererBoulesAuto() {
@@ -682,7 +686,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       });
 
       if (nouvellesLignes.length === 0) {
-        alerteSimple('Pas assez de numeros', `Joue au moins 2 boules de ${nombreChiffres} chiffres dans une zone avant de generer les Marriage.`);
+        alerteSimple('Pas assez de numeros', tr('Joue au moins 2 boules de :nb chiffres dans une zone avant de generer les Marriage.', { nb: nombreChiffres }));
         return;
       }
 
@@ -719,7 +723,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       });
 
       if (nouvellesLignes.length === 0) {
-        alerteSimple('Aucun reverse possible', `Joue au moins une boule de ${nombreChiffres} chiffres non palindrome dans une zone avant de generer les Reverse.`);
+        alerteSimple('Aucun reverse possible', tr('Joue au moins une boule de :nb chiffres non palindrome dans une zone avant de generer les Reverse.', { nb: nombreChiffres }));
         return;
       }
 
@@ -836,11 +840,11 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
     const { numero: numeroEdite, option: optionEditee } = extraireOptionCombinaison(numeroEditionLigne);
 
     if (numeroEdite.length !== typeJeu.nombre_chiffres) {
-      alerteSimple('Numero invalide', `Ce jeu demande ${typeJeu.nombre_chiffres} chiffres.`);
+      alerteSimple('Numero invalide', tr('Ce jeu demande :nb chiffres.', { nb: typeJeu.nombre_chiffres }));
       return;
     }
     if (aDeuxNumeros && numero2EditionLigne.length !== typeJeu.nombre_chiffres) {
-      alerteSimple('2e numero invalide', `Ce jeu demande un 2e numero a ${typeJeu.nombre_chiffres} chiffres.`);
+      alerteSimple('2e numero invalide', tr('Ce jeu demande un 2e numero a :nb chiffres.', { nb: typeJeu.nombre_chiffres }));
       return;
     }
     const montantNombre = parseFloat(montantEditionLigne.replace(',', '.'));
@@ -886,7 +890,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
   }
 
   function confirmerSuppressionGroupe(zoneId: number, label: string) {
-    alerteConfirmation('Supprimer le groupe', `Supprimer toutes les lignes ${label} de cette zone ?`, () => {
+    alerteConfirmation('Supprimer le groupe', tr('Supprimer toutes les lignes :label de cette zone ?', { label }), () => {
       setLignes((prev) => prev.filter((l) => !(l.tirage.id === zoneId && labelDe(l) === label)));
     }, 'Oui');
   }
@@ -1014,8 +1018,8 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
   function confirmerSuppressionTicket() {
     if (tickets.length === 0) return;
     const texte = tickets.length > 1
-      ? `Supprimer les ${tickets.length} fiches (${tickets.map((t) => t.numero_ticket).join(', ')}) ?`
-      : `Supprimer la fiche ${tickets[0].numero_ticket} ?`;
+      ? tr('Supprimer les :nb fiches (:numeros) ?', { nb: tickets.length, numeros: tickets.map((t) => t.numero_ticket).join(', ') })
+      : tr('Supprimer la fiche :numero ?', { numero: tickets[0].numero_ticket });
     alerteConfirmation('Supprimer la fiche', texte, supprimerTicket, 'Oui');
   }
 
@@ -1082,7 +1086,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       // On GARDE la raison : avalee, elle laissait le vendeur devant une
       // impression qui ne fait rien, sans le moindre message. C'est ce qui
       // empechait de savoir pourquoi un terminal n'imprimait pas.
-      raisonImprimante = e?.message ?? 'cause inconnue';
+      raisonImprimante = e?.message ?? null;
     }
 
     // Repli sur le dialogue d'impression Android/iOS : utile sur un telephone
@@ -1096,11 +1100,14 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       const message = String(e?.message ?? '');
       if (/cancel|did not complete|dismiss/i.test(message)) return;
 
+      // Le message tient en UNE chaine, meme longue : coupe en deux morceaux
+      // colles, il ne formait plus une cle de traduction lisible.
       alerteSimple(
         'Impression impossible',
-        `L'imprimante du terminal n'a pas repondu : ${raisonImprimante}\n\n`
-          + "Aucune imprimante systeme n'est disponible non plus. La fiche est bien enregistree : "
-          + 'tu peux la reimprimer depuis « Fiches vendues ».'
+        tr(
+          "L'imprimante du terminal n'a pas repondu : :raison\n\nAucune imprimante systeme n'est disponible non plus. La fiche est bien enregistree : tu peux la reimprimer depuis « Fiches vendues ».",
+          { raison: raisonImprimante ?? tr('cause inconnue') }
+        )
       );
     }
   }
@@ -1178,7 +1185,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
     return (
       <View style={styles.centre}>
         <ActivityIndicator size="large" />
-        <Text style={styles.texteRecu}>Chargement...</Text>
+        <Text style={styles.texteRecu}>{tr('Chargement...')}</Text>
       </View>
     );
   }
@@ -1188,7 +1195,9 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
 
     return (
       <ScrollView contentContainerStyle={[styles.container, { paddingBottom: 24 + insets.bottom }]}>
-        <Text style={styles.titreRecu}>{tickets.length > 1 ? `${tickets.length} tickets crees` : 'Ticket cree'}</Text>
+        <Text style={styles.titreRecu}>
+          {tickets.length > 1 ? tr(':nb tickets crees', { nb: tickets.length }) : tr('Ticket cree')}
+        </Text>
 
         {tickets.map((t) => (
           <View key={t.id}>
@@ -1198,7 +1207,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
               <View key={mise.id} style={styles.ligneRecu}>
                 <Text style={styles.texteRecu}>
                   {mise.tirage.loterie.nom} - {mise.type_jeu.nom} - {mise.numero_2 ? `${mise.numero} x ${mise.numero_2}` : mise.numero}
-                  {mise.option_combinaison ? ` (option ${mise.option_combinaison})` : ''}
+                  {mise.option_combinaison ? ` ${tr('(option :n)', { n: mise.option_combinaison })}` : ''}
                 </Text>
                 <Text style={styles.texteRecu}>{Number(mise.montant).toFixed(2)}</Text>
               </View>
@@ -1206,7 +1215,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
 
             {t.mises.some((m) => m.mariage_bonus) && (
               <>
-                <Text style={styles.titreBonus}>Mariage Gratuit</Text>
+                <Text style={styles.titreBonus}>{tr('Mariage Gratuit')}</Text>
                 {t.mises.filter((m) => m.mariage_bonus).map((mise) => (
                   <View key={mise.id} style={styles.ligneRecu}>
                     <Text style={styles.texteRecu}>{mise.type_jeu.nom} - {mise.numero} x {mise.numero_2}</Text>
@@ -1216,12 +1225,12 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
               </>
             )}
 
-            <Text style={styles.totalRecu}>Total: {Number(t.montant_total).toFixed(2)}</Text>
+            <Text style={styles.totalRecu}>{tr('Total:')} {Number(t.montant_total).toFixed(2)}</Text>
           </View>
         ))}
 
         {tickets.length > 1 && (
-          <Text style={[styles.totalRecu, { marginTop: 8 }]}>Grand Total: {grandTotal.toFixed(2)}</Text>
+          <Text style={[styles.totalRecu, { marginTop: 8 }]}>{tr('Grand Total:')} {grandTotal.toFixed(2)}</Text>
         )}
 
         {/* Actions du recu, dans le meme style de carte que la page Parametre :
@@ -1248,7 +1257,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
                 ? <ActivityIndicator size="small" color="#fff" />
                 : <Ionicons name={icone as any} size={20} color="#fff" />}
             </View>
-            <Text style={styles.carteActionTexte}>{libelle}</Text>
+            <Text style={styles.carteActionTexte}>{tr(libelle)}</Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
@@ -1316,7 +1325,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
 
       <ScrollView style={styles.zoneListe} keyboardShouldPersistTaps="handled">
         {zonesAffichees.length === 0 ? (
-          <Text style={styles.listeVide}>Selectionne au moins une loterie.</Text>
+          <Text style={styles.listeVide}>{tr('Selectionne au moins une loterie.')}</Text>
         ) : (
           zonesAffichees.map((zone) => {
             const lignesZone = lignes.filter((l) => l.tirage.id === zone.id);
@@ -1352,7 +1361,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
                 </View>
 
                 {lignesZone.length === 0 ? (
-                  <Text style={styles.listeVide}>Aucun numero saisi pour cette zone.</Text>
+                  <Text style={styles.listeVide}>{tr('Aucun numero saisi pour cette zone.')}</Text>
                 ) : (
                   regrouperParLabel(lignesZone).map((groupe) => (
                     <View key={groupe.label}>
@@ -1402,8 +1411,8 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
 
       {/* Total / solde */}
       <View style={styles.resume}>
-        <Text style={styles.resumeTexte}>Total: {total.toFixed(2)} {DEVISE}</Text>
-        <Text style={styles.resumeTexte}>Solde: {Number(utilisateur.balance).toFixed(2)} {DEVISE}</Text>
+        <Text style={styles.resumeTexte}>{tr('Total:')} {total.toFixed(2)} {DEVISE}</Text>
+        <Text style={styles.resumeTexte}>{tr('Solde:')} {Number(utilisateur.balance).toFixed(2)} {DEVISE}</Text>
       </View>
 
       {/* Boutons loteries (selection multiple) */}
@@ -1458,7 +1467,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
             maxLength={7}
             value={numero}
             onChangeText={(texte) => setNumero(nettoyerNumeroPrincipal(texte))}
-            placeholder={combinaisonManuelle ? 'Boule 1' : 'Boule'}
+            placeholder={combinaisonManuelle ? tr('Boule 1') : tr('Boule')}
             placeholderTextColor="#999"
           />
           <TouchableOpacity
@@ -1476,7 +1485,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
               maxLength={typeJeuEffectif?.nombre_chiffres ?? 3}
               value={numero2}
               onChangeText={(texte) => setNumero2(nettoyerNumero(texte))}
-              placeholder="Boule 2"
+              placeholder={tr('Boule 2')}
               placeholderTextColor="#999"
             />
           </View>
@@ -1487,7 +1496,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
             keyboardType="decimal-pad"
             value={montant}
             onChangeText={(texte) => setMontant(nettoyerMontant(texte))}
-            placeholder="Mise"
+            placeholder={tr('Mise')}
             placeholderTextColor="#999"
           />
           <TouchableOpacity
@@ -1507,7 +1516,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
         activeOpacity={0.85}
         disabled={occupe}
       >
-        <Text style={styles.boutonEntrerTexte}>Entrer</Text>
+        <Text style={styles.boutonEntrerTexte}>{tr('Entrer')}</Text>
       </TouchableOpacity>
 
       <Modal visible={modalPaireVisible} transparent animationType="fade" onRequestClose={fermerModalAuto}>
@@ -1529,7 +1538,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
                       onPress={() => basculerOptionLotto(option)}
                     >
                       <Text style={[styles.puceOptionTexte, actif && styles.puceOptionTexteActif]}>
-                        Option {option}
+                        {tr('Option :n', { n: option })}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -1549,10 +1558,10 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
                 style={[styles.boutonPlein, styles.boutonSecondaire, { flex: 1 }]}
                 onPress={fermerModalAuto}
               >
-                <Text style={styles.boutonPleinTexte}>Annuler</Text>
+                <Text style={styles.boutonPleinTexte}>{tr('Annuler')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.boutonPlein, { flex: 1 }]} onPress={genererBoulesAuto}>
-                <Text style={styles.boutonPleinTexte}>Valider</Text>
+                <Text style={styles.boutonPleinTexte}>{tr('Valider')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1563,7 +1572,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       <Modal visible={!!ligneEnEdition} transparent animationType="fade" onRequestClose={() => setLigneEnEdition(null)}>
         <View style={styles.fondModal}>
           <View style={styles.carteModal}>
-            <Text style={styles.titreModal}>Modifier la ligne</Text>
+            <Text style={styles.titreModal}>{tr('Modifier la ligne')}</Text>
             <View style={styles.modalChamps}>
               <View style={styles.modalChamp}>
                 <TextInput
@@ -1576,7 +1585,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
                       ligneEnEdition && estJeuAOptions(ligneEnEdition.typeJeu.nombre_chiffres) ? nettoyerNumeroPrincipal(texte) : nettoyerNumero(texte)
                     )
                   }
-                  placeholder={ligneEnEdition?.numero2 !== undefined ? 'Boule 1' : 'Boule'}
+                  placeholder={ligneEnEdition?.numero2 !== undefined ? tr('Boule 1') : tr('Boule')}
                   placeholderTextColor="#999"
                 />
               </View>
@@ -1588,7 +1597,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
                     maxLength={ligneEnEdition?.typeJeu.nombre_chiffres}
                     value={numero2EditionLigne}
                     onChangeText={(texte) => setNumero2EditionLigne(nettoyerNumero(texte))}
-                    placeholder="Boule 2"
+                    placeholder={tr('Boule 2')}
                     placeholderTextColor="#999"
                   />
                 </View>
@@ -1599,7 +1608,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
                   keyboardType="decimal-pad"
                   value={montantEditionLigne}
                   onChangeText={(texte) => setMontantEditionLigne(nettoyerMontant(texte))}
-                  placeholder="Mise"
+                  placeholder={tr('Mise')}
                   placeholderTextColor="#999"
                 />
               </View>
@@ -1609,10 +1618,10 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
                 style={[styles.boutonPlein, styles.boutonSecondaire, { flex: 1 }]}
                 onPress={() => setLigneEnEdition(null)}
               >
-                <Text style={styles.boutonPleinTexte}>Annuler</Text>
+                <Text style={styles.boutonPleinTexte}>{tr('Annuler')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.boutonPlein, { flex: 1 }]} onPress={enregistrerEditionLigne}>
-                <Text style={styles.boutonPleinTexte}>Enregistrer</Text>
+                <Text style={styles.boutonPleinTexte}>{tr('Enregistrer')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1623,7 +1632,9 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       <Modal visible={!!groupeEnEdition} transparent animationType="fade" onRequestClose={() => setGroupeEnEdition(null)}>
         <View style={styles.fondModal}>
           <View style={styles.carteModal}>
-            <Text style={styles.titreModal}>Nouveau montant pour les lignes {groupeEnEdition?.label}</Text>
+            <Text style={styles.titreModal}>
+              {tr('Nouveau montant pour les lignes :label', { label: groupeEnEdition?.label ?? '' })}
+            </Text>
             <TextInput
               ref={refInputGroupe}
               style={styles.champInput}
@@ -1636,10 +1647,10 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
                 style={[styles.boutonPlein, styles.boutonSecondaire, { flex: 1 }]}
                 onPress={() => setGroupeEnEdition(null)}
               >
-                <Text style={styles.boutonPleinTexte}>Annuler</Text>
+                <Text style={styles.boutonPleinTexte}>{tr('Annuler')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.boutonPlein, { flex: 1 }]} onPress={enregistrerEditionGroupe}>
-                <Text style={styles.boutonPleinTexte}>Valider</Text>
+                <Text style={styles.boutonPleinTexte}>{tr('Valider')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1650,7 +1661,7 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       <Modal visible={zoneEnEdition !== null} transparent animationType="fade" onRequestClose={() => setZoneEnEdition(null)}>
         <View style={styles.fondModal}>
           <View style={styles.carteModal}>
-            <Text style={styles.titreModal}>Nouveau montant pour toute la zone</Text>
+            <Text style={styles.titreModal}>{tr('Nouveau montant pour toute la zone')}</Text>
             <TextInput
               ref={refInputZone}
               style={styles.champInput}
@@ -1663,10 +1674,10 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
                 style={[styles.boutonPlein, styles.boutonSecondaire, { flex: 1 }]}
                 onPress={() => setZoneEnEdition(null)}
               >
-                <Text style={styles.boutonPleinTexte}>Annuler</Text>
+                <Text style={styles.boutonPleinTexte}>{tr('Annuler')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.boutonPlein, { flex: 1 }]} onPress={enregistrerEditionZone}>
-                <Text style={styles.boutonPleinTexte}>Valider</Text>
+                <Text style={styles.boutonPleinTexte}>{tr('Valider')}</Text>
               </TouchableOpacity>
             </View>
           </View>

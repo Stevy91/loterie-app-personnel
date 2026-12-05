@@ -6,6 +6,7 @@ import { alerteSimple } from '../alerte';
 import { appelApi } from '../api';
 import { Tirage } from '../types';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
+import { t as tr, useLangue } from '../i18n';
 
 interface Props {
   onRetour: () => void;
@@ -42,6 +43,7 @@ function separerNomEtMoment(nom: string): { base: string; moment: string } {
 }
 
 export default function EcranNumeroGagnant({ onRetour }: Props) {
+  useLangue(); // redessine l'ecran quand la langue change
   const paddingEntete = usePaddingEntete();
   const [tirages, setTirages] = useState<Tirage[]>([]);
   const [chargement, setChargement] = useState(true);
@@ -112,7 +114,7 @@ export default function EcranNumeroGagnant({ onRetour }: Props) {
         <TouchableOpacity hitSlop={TOUCHE_RETOUR} onPress={onRetour} style={styles.iconeRetour}>
           <Ionicons name="arrow-back" size={22} color="#333" />
         </TouchableOpacity>
-        <Text style={styles.titre}>Tirage</Text>
+        <Text style={styles.titre}>{tr('Tirage')}</Text>
         <View style={{ width: 22 }} />
       </View>
 
@@ -121,7 +123,7 @@ export default function EcranNumeroGagnant({ onRetour }: Props) {
         <View style={styles.champFiltre}>
           <TextInput
             style={styles.champRecherche}
-            placeholder="Tout"
+            placeholder={tr('Tout')}
             placeholderTextColor="#999"
             value={recherche}
             onChangeText={setRecherche}
@@ -130,7 +132,7 @@ export default function EcranNumeroGagnant({ onRetour }: Props) {
       </View>
 
       <TouchableOpacity style={styles.boutonRecherche} onPress={charger}>
-        <Text style={styles.boutonRechercheTexte}>Rechercher</Text>
+        <Text style={styles.boutonRechercheTexte}>{tr('Rechercher')}</Text>
       </TouchableOpacity>
 
       {chargement ? (
@@ -138,7 +140,7 @@ export default function EcranNumeroGagnant({ onRetour }: Props) {
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
           {groupesFiltres.length === 0 ? (
-            <Text style={styles.vide}>Aucun resultat pour cette date.</Text>
+            <Text style={styles.vide}>{tr('Aucun resultat pour cette date.')}</Text>
           ) : (
             groupesFiltres.map((groupe, index) => {
               return (
@@ -159,7 +161,7 @@ export default function EcranNumeroGagnant({ onRetour }: Props) {
                     );
                     return (
                       <View key={tirage.id} style={styles.ligneResultat}>
-                        <Text style={styles.momentTexte}>{moment}</Text>
+                        <Text style={styles.momentTexte}>{tr(moment)}</Text>
                         <View style={styles.boules}>
                           {numeros.map((numero, i) => (
                             <View

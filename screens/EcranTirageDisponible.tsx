@@ -5,12 +5,14 @@ import { alerteSimple } from '../alerte';
 import { appelApi } from '../api';
 import { Loterie } from '../types';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
+import { t as tr, useLangue } from '../i18n';
 
 interface Props {
   onRetour: () => void;
 }
 
 export default function EcranTirageDisponible({ onRetour }: Props) {
+  useLangue(); // redessine l'ecran quand la langue change
   const paddingEntete = usePaddingEntete();
   const [loteries, setLoteries] = useState<Loterie[]>([]);
   const [chargement, setChargement] = useState(true);
@@ -41,14 +43,14 @@ export default function EcranTirageDisponible({ onRetour }: Props) {
         <TouchableOpacity hitSlop={TOUCHE_RETOUR} onPress={onRetour} style={styles.iconeRetour}>
           <Ionicons name="arrow-back" size={22} color="#333" />
         </TouchableOpacity>
-        <Text style={styles.titre}>Tirage disponible</Text>
+        <Text style={styles.titre}>{tr('Tirage disponible')}</Text>
         <View style={{ width: 22 }} />
       </View>
 
       <View style={styles.zoneRecherche}>
         <TextInput
           style={styles.recherche}
-          placeholder="Rechercher"
+          placeholder={tr('Rechercher')}
           placeholderTextColor="rgba(255,255,255,0.85)"
           value={recherche}
           onChangeText={setRecherche}
@@ -56,9 +58,9 @@ export default function EcranTirageDisponible({ onRetour }: Props) {
       </View>
 
       <View style={styles.ligneEntete}>
-        <Text style={[styles.celluleEntete, { flex: 1.2 }]}>Tirage</Text>
-        <Text style={[styles.celluleEntete, { flex: 1 }]}>Ouverture</Text>
-        <Text style={[styles.celluleEntete, { flex: 1 }]}>Fermeture</Text>
+        <Text style={[styles.celluleEntete, { flex: 1.2 }]}>{tr('Tirage')}</Text>
+        <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Ouverture')}</Text>
+        <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Fermeture')}</Text>
       </View>
 
       {chargement ? (
@@ -66,7 +68,7 @@ export default function EcranTirageDisponible({ onRetour }: Props) {
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
           {loteriesFiltrees.length === 0 ? (
-            <Text style={styles.vide}>Aucun tirage trouve.</Text>
+            <Text style={styles.vide}>{tr('Aucun tirage trouve.')}</Text>
           ) : (
             loteriesFiltrees.map((l) => (
               <View key={l.id} style={styles.ligne}>

@@ -21,6 +21,7 @@ import { obtenirConfiguration } from '../configuration';
 import { imprimerFichesSunmi } from '../sunmiPrint';
 import { TicketResponse } from '../types';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
+import { t as tr, useLangue } from '../i18n';
 
 interface Props {
   titre: string;
@@ -53,6 +54,7 @@ function formaterDateHeure(iso: string): string {
 }
 
 export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, onRetour }: Props) {
+  useLangue(); // redessine l'ecran quand la langue change
   const paddingEntete = usePaddingEntete();
   // Marge basse : evite que la derniere ligne passe sous la barre de navigation.
   const insets = useSafeAreaInsets();
@@ -110,7 +112,7 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
   }
 
   function confirmerAnnulation(ticket: TicketResponse) {
-    alerteConfirmation('Annuler la fiche', `Supprimer la fiche ${ticket.numero_ticket} ?`, () => annuler(ticket), 'Oui');
+    alerteConfirmation('Annuler la fiche', tr('Supprimer la fiche :numero ?', { numero: ticket.numero_ticket }), () => annuler(ticket), 'Oui');
   }
 
   async function annuler(ticket: TicketResponse) {
@@ -178,7 +180,7 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
         <TouchableOpacity hitSlop={TOUCHE_RETOUR} onPress={onRetour} style={styles.iconeRetour}>
           <Ionicons name="arrow-back" size={22} color="#333" />
         </TouchableOpacity>
-        <Text style={styles.titre}>{filtre === 'gagnantes' ? 'Fiches Gagnants' : 'Fiches'}</Text>
+        <Text style={styles.titre}>{filtre === 'gagnantes' ? tr('Fiches Gagnants') : tr('Fiches')}</Text>
         {/* <TouchableOpacity onPress={imprimerListe} style={{ width: 22 }}>
           <Ionicons name="print-outline" size={22} color="#333" />
         </TouchableOpacity> */}
@@ -188,7 +190,7 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
         <SelecteurDate date={dateDebut} onChangerDate={setDateDebut} style={styles.champFiltre} texteStyle={styles.libelleFiltre} />
         <SelecteurDate date={dateFin} onChangerDate={setDateFin} style={styles.champFiltre} texteStyle={styles.libelleFiltre} />
         <TouchableOpacity style={styles.champFiltre} onPress={cyclerFiltre}>
-          <Text style={styles.libelleFiltre}>{LIBELLES_FILTRE[filtre]}</Text>
+          <Text style={styles.libelleFiltre}>{tr(LIBELLES_FILTRE[filtre])}</Text>
         </TouchableOpacity>
         <View style={styles.champFiltre}>
           <Text style={styles.libelleFiltre}>{ticketsFiltres.length}</Text>
@@ -202,29 +204,29 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
       >
         {occupe
           ? <ActivityIndicator size="small" color="#fff" />
-          : <Text style={styles.boutonRechercheTexte}>Rechercher</Text>}
+          : <Text style={styles.boutonRechercheTexte}>{tr('Rechercher')}</Text>}
       </TouchableOpacity>
 
       <TextInput
         style={styles.rechercheTexte}
-        placeholder="Rechercher un fiche"
+        placeholder={tr('Rechercher un fiche')}
         placeholderTextColor="#999"
         value={rechercheTexte}
         onChangeText={setRechercheTexte}
       />
 
       <View style={styles.ligneEnteteTableau}>
-        <Text style={[styles.celluleEntete, { flex: 1.3 }]}>Ticket</Text>
-        <Text style={[styles.celluleEntete, { flex: 1 }]}>Montant</Text>
+        <Text style={[styles.celluleEntete, { flex: 1.3 }]}>{tr('Ticket')}</Text>
+        <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Montant')}</Text>
         {filtre === 'gagnantes' ? (
-          <Text style={[styles.celluleEntete, { flex: 1 }]}>Gain</Text>
+          <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Gain')}</Text>
         ) : (
           <>
-            <Text style={[styles.celluleEntete, { flex: 1 }]}>Gagne</Text>
-            <Text style={[styles.celluleEntete, { flex: 1.2 }]}>Paye</Text>
+            <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Gagne')}</Text>
+            <Text style={[styles.celluleEntete, { flex: 1.2 }]}>{tr('Paye')}</Text>
           </>
         )}
-        <Text style={[styles.celluleEntete, { flex: 1 }]}>Date</Text>
+        <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Date')}</Text>
       </View>
 
       {chargement ? (
@@ -232,7 +234,7 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}>
           {ticketsFiltres.length === 0 ? (
-            <Text style={styles.vide}>aucun resultat..!</Text>
+            <Text style={styles.vide}>{tr('aucun resultat..!')}</Text>
           ) : (
             ticketsFiltres.map((item) => {
               const estGagnant = ['gagnant', 'partiellement_gagnant'].includes(item.statut) && Number(item.gain_total) > 0;
@@ -255,10 +257,10 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
                   ) : (
                     <>
                       <Text style={[styles.celluleBooleenne, { flex: 1, color: estGagnant ? '#16a34a' : '#dc2626' }]}>
-                        {estGagnant ? 'Oui' : 'Non'}
+                        {estGagnant ? tr('Oui') : tr('Non')}
                       </Text>
                       <Text style={[styles.celluleBooleenne, { flex: 1.2, color: item.paye ? '#16a34a' : '#dc2626' }]}>
-                        {item.paye ? 'Oui' : 'Non'}
+                        {item.paye ? tr('Oui') : tr('Non')}
                       </Text>
                     </>
                   )}

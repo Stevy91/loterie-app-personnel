@@ -2,6 +2,8 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { t, useLangue } from '../i18n';
+
 export type Onglet = 'fiche' | 'rapport' | 'scanner' | 'parametre';
 
 interface Props {
@@ -17,6 +19,7 @@ const ONGLETS: { cle: Onglet; label: string; icone: keyof typeof Ionicons.glyphM
 ];
 
 export default function BarreNavigation({ onglet, onChanger }: Props) {
+  useLangue(); // les onglets changent de langue sans redemarrage
   const insets = useSafeAreaInsets();
 
   return (
@@ -27,7 +30,7 @@ export default function BarreNavigation({ onglet, onChanger }: Props) {
         return (
           <TouchableOpacity key={o.cle} style={styles.onglet} onPress={() => onChanger(o.cle)}>
             <Ionicons name={o.icone} size={22} color={couleur} />
-            <Text style={[styles.label, { color: couleur }]}>{o.label}</Text>
+            <Text style={[styles.label, { color: couleur }]}>{t(o.label)}</Text>
           </TouchableOpacity>
         );
       })}

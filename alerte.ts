@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 export interface BoutonPopup {
   texte: string;
   style?: 'annuler' | 'confirmer';
@@ -18,8 +20,19 @@ export function definirEcouteurPopup(fn: Ecouteur | null) {
   ecouteur = fn;
 }
 
+/**
+ * La traduction se fait ICI, pas chez les quarante appelants : un titre ou un
+ * message ecrit en francais ressort en kreyol sans que l'ecran ait a y penser.
+ *
+ * Une phrase qui vient du serveur traverse t() sans correspondance et ressort
+ * telle quelle : c'est voulu, mieux vaut le message du serveur qu'un vide.
+ */
 export function alerteSimple(titre: string, message?: string) {
-  ecouteur?.({ titre, message, boutons: [{ texte: 'OK' }] });
+  ecouteur?.({
+    titre: t(titre),
+    message: message === undefined ? undefined : t(message),
+    boutons: [{ texte: 'OK' }],
+  });
 }
 
 export function alerteConfirmation(
@@ -30,11 +43,11 @@ export function alerteConfirmation(
   libelleAnnuler = 'Annuler'
 ) {
   ecouteur?.({
-    titre,
-    message,
+    titre: t(titre),
+    message: t(message),
     boutons: [
-      { texte: libelleAnnuler, style: 'annuler' },
-      { texte: libelleConfirmer, style: 'confirmer', onPress: onConfirmer },
+      { texte: t(libelleAnnuler), style: 'annuler' },
+      { texte: t(libelleConfirmer), style: 'confirmer', onPress: onConfirmer },
     ],
   });
 }

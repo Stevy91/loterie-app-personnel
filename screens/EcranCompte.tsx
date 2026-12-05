@@ -8,6 +8,7 @@ import { obtenirNumeroSeriePosStocke, Utilisateur } from '../auth';
 import { obtenirConfiguration } from '../configuration';
 import { imprimerTransactionsSunmi } from '../sunmiPrint';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
+import { t as tr, useLangue } from '../i18n';
 
 interface Props {
   utilisateur: Utilisateur;
@@ -41,6 +42,7 @@ function formaterDate(iso: string): string {
 }
 
 export default function EcranCompte({ utilisateur, onRetour }: Props) {
+  useLangue(); // redessine l'ecran quand la langue change
   const paddingEntete = usePaddingEntete();
   const [dateDebut, setDateDebut] = useState(new Date());
   const [dateFin, setDateFin] = useState(new Date());
@@ -112,7 +114,7 @@ export default function EcranCompte({ utilisateur, onRetour }: Props) {
         <TouchableOpacity hitSlop={TOUCHE_RETOUR} onPress={onRetour} style={styles.iconeRetour}>
           <Ionicons name="arrow-back" size={22} color="#333" />
         </TouchableOpacity>
-        <Text style={styles.titre}>Transactions</Text>
+        <Text style={styles.titre}>{tr('Transactions')}</Text>
         <TouchableOpacity onPress={imprimer} style={{ width: 22 }}>
           <Ionicons name="print-outline" size={22} color="#333" />
         </TouchableOpacity>
@@ -120,14 +122,18 @@ export default function EcranCompte({ utilisateur, onRetour }: Props) {
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <View style={styles.carteBalance}>
-          <Text style={styles.labelSolde}>Votre solde</Text>
+          <Text style={styles.labelSolde}>{tr('Votre solde')}</Text>
           <Text style={styles.valeurSolde}>{(donnees?.balance ?? 0).toFixed(0)} HTG</Text>
           {/* Le solde au-dessus est celui d'AUJOURD'HUI, quelles que soient
               les dates choisies ; les deux totaux ci-dessous, eux, suivent le
               filtre. Sans le dire, on lit les trois comme une seule chose. */}
-          <Text style={styles.sousTotal}>Sur la periode choisie :</Text>
-          <Text style={styles.sousTotal}>Total Recharge : {(donnees?.total_recharge ?? 0).toFixed(0)} HTG</Text>
-          <Text style={styles.sousTotal}>Total Retrait : {(donnees?.total_retrait ?? 0).toFixed(0)} HTG</Text>
+          <Text style={styles.sousTotal}>{tr('Sur la periode choisie :')}</Text>
+          <Text style={styles.sousTotal}>
+            {tr('Total Recharge : :montant HTG', { montant: (donnees?.total_recharge ?? 0).toFixed(0) })}
+          </Text>
+          <Text style={styles.sousTotal}>
+            {tr('Total Retrait : :montant HTG', { montant: (donnees?.total_retrait ?? 0).toFixed(0) })}
+          </Text>
         </View>
 
         <View style={styles.filtres}>
@@ -136,26 +142,26 @@ export default function EcranCompte({ utilisateur, onRetour }: Props) {
         </View>
 
         <TouchableOpacity style={styles.boutonRecherche} onPress={rechercher}>
-          <Text style={styles.boutonRechercheTexte}>Rechercher</Text>
+          <Text style={styles.boutonRechercheTexte}>{tr('Rechercher')}</Text>
         </TouchableOpacity>
 
         <View style={styles.ligneEnteteTableau}>
-          <Text style={[styles.celluleEntete, { flex: 1.3 }]}>Ref Code</Text>
-          <Text style={[styles.celluleEntete, { flex: 1 }]}>Type</Text>
-          <Text style={[styles.celluleEntete, { flex: 1 }]}>Montant</Text>
-          <Text style={[styles.celluleEntete, { flex: 1 }]}>Date</Text>
+          <Text style={[styles.celluleEntete, { flex: 1.3 }]}>{tr('Ref Code')}</Text>
+          <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Type')}</Text>
+          <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Montant')}</Text>
+          <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Date')}</Text>
         </View>
 
         {chargement ? (
           <ActivityIndicator size="large" style={{ marginTop: 30 }} />
         ) : !donnees || donnees.transactions.length === 0 ? (
-          <Text style={styles.vide}>Aucune transaction.</Text>
+          <Text style={styles.vide}>{tr('Aucune transaction.')}</Text>
         ) : (
           donnees.transactions.map((transaction) => (
             <View key={transaction.id} style={styles.ligneTableau}>
               <Text style={[styles.celluleTicket, { flex: 1.3 }]}>{transaction.ref_code}</Text>
               <Text style={[styles.cellule, { flex: 1, color: transaction.type === 'Recharge' ? '#16a34a' : '#dc2626' }]}>
-                {transaction.type}
+                {tr(transaction.type)}
               </Text>
               <Text style={[styles.cellule, { flex: 1 }]}>{Math.abs(transaction.montant).toFixed(0)}</Text>
               <Text style={[styles.cellule, { flex: 1 }]}>{formaterDate(transaction.created_at)}</Text>

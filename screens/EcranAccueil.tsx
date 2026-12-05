@@ -1,6 +1,7 @@
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Utilisateur } from '../auth';
+import { t as tr, useLangue } from '../i18n';
 
 export type Destination = 'creer' | 'liste-toutes' | 'liste-annulees' | 'liste-gagnantes';
 
@@ -24,6 +25,7 @@ const CARTES: {
 ];
 
 export default function EcranAccueil({ utilisateur, onNaviguer, onDeconnecter }: Props) {
+  useLangue(); // redessine l'ecran quand la langue change
   // Un agent principal supervise ses sous-agents mais ne vend pas de fiches lui-meme :
   // seul un sous-agent (ou l'admin) voit la carte "Creer Fiche".
   const peutVendre = utilisateur.role !== 'agent';
@@ -48,7 +50,7 @@ export default function EcranAccueil({ utilisateur, onNaviguer, onDeconnecter }:
           {/* <Text style={styles.role}>{utilisateur.role} </Text> */}
           {utilisateur.name}
         </Text>
-        <Text style={styles.solde}>Solde: {Number(utilisateur.balance).toFixed(2)}</Text>
+        <Text style={styles.solde}>{tr('Solde')}: {Number(utilisateur.balance).toFixed(2)}</Text>
       </View>
 
       <View style={styles.grille}>
@@ -57,7 +59,7 @@ export default function EcranAccueil({ utilisateur, onNaviguer, onDeconnecter }:
             <View style={[styles.iconeCercle, { backgroundColor: carte.couleur }]}>
               <Ionicons name={carte.icone} size={26} color="#fff" />
             </View>
-            <Text style={styles.carteTexte}>{carte.label}</Text>
+            <Text style={styles.carteTexte}>{tr(carte.label)}</Text>
           </TouchableOpacity>
         ))}
       </View>

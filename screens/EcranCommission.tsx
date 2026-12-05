@@ -6,6 +6,7 @@ import { alerteSimple } from '../alerte';
 import { appelApi } from '../api';
 import { Utilisateur } from '../auth';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
+import { t as tr, useLangue } from '../i18n';
 
 interface Props {
   utilisateur: Utilisateur;
@@ -23,6 +24,7 @@ function versDateApi(date: Date): string {
 }
 
 export default function EcranCommission({ utilisateur, onRetour }: Props) {
+  useLangue(); // redessine l'ecran quand la langue change
   const paddingEntete = usePaddingEntete();
   const [dateDebut, setDateDebut] = useState(new Date());
   const [dateFin, setDateFin] = useState(new Date());
@@ -60,26 +62,28 @@ export default function EcranCommission({ utilisateur, onRetour }: Props) {
         <TouchableOpacity hitSlop={TOUCHE_RETOUR} onPress={onRetour} style={styles.iconeRetour}>
           <Ionicons name="arrow-back" size={22} color="#333" />
         </TouchableOpacity>
-        <Text style={styles.titre}>Ma commission</Text>
+        <Text style={styles.titre}>{tr('Ma commission')}</Text>
         <View style={{ width: 22 }} />
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <View style={styles.carte}>
-          <Text style={styles.labelCarte}>Commission gagnee</Text>
+          <Text style={styles.labelCarte}>{tr('Commission gagnee')}</Text>
           {chargement ? (
             <ActivityIndicator color="#fff" style={{ marginVertical: 10 }} />
           ) : (
             <Text style={styles.valeurCarte}>{commission.toFixed(2)} HTG</Text>
           )}
           <View style={styles.sousLigne}>
-            <Text style={styles.sousTexte}>Taux : {taux.toFixed(2)} %</Text>
-            <Text style={styles.sousTexte}>Ventes : {ventes.toFixed(0)} HTG</Text>
+            <Text style={styles.sousTexte}>{tr('Taux : :taux %', { taux: taux.toFixed(2) })}</Text>
+            <Text style={styles.sousTexte}>{tr('Ventes : :montant HTG', { montant: ventes.toFixed(0) })}</Text>
           </View>
         </View>
 
         <Text style={styles.explication}>
-          Ta commission = ton taux ({taux.toFixed(2)} %) applique a tes ventes de la periode choisie.
+          {tr('Ta commission = ton taux (:taux %) applique a tes ventes de la periode choisie.', {
+            taux: taux.toFixed(2),
+          })}
         </Text>
 
         <View style={styles.filtres}>
@@ -89,7 +93,7 @@ export default function EcranCommission({ utilisateur, onRetour }: Props) {
 
         <TouchableOpacity style={styles.boutonRecherche} onPress={rechercher}>
           <Ionicons name="search" size={16} color="#fff" />
-          <Text style={styles.boutonRechercheTexte}>Rechercher</Text>
+          <Text style={styles.boutonRechercheTexte}>{tr('Rechercher')}</Text>
         </TouchableOpacity>
       </ScrollView>
     </View>

@@ -1,5 +1,6 @@
 import { API_URL } from './config';
 import { fetchAvecTimeout } from './fetchAvecTimeout';
+import { t } from './i18n';
 import { getItem, removeItem, setItem } from './storage';
 import { obtenirNumeroSeriePos } from './sunmiPrint';
 
@@ -41,12 +42,12 @@ export async function connecter(username: string, password: string): Promise<Uti
     }
     // La requete n'a meme pas atteint le serveur (reseau coupe, serveur eteint...) :
     // on evite d'afficher le texte technique brut du navigateur ("Failed to fetch").
-    throw new Error("Impossible de contacter le serveur. Verifie ta connexion et reessaie dans un instant.");
+    throw new Error(t('Impossible de contacter le serveur. Verifie ta connexion et reessaie dans un instant.'));
   }
 
   if (!reponse.ok) {
     const erreur = await reponse.json().catch(() => null);
-    throw new Error(erreur?.message ?? "Nom d'utilisateur ou mot de passe incorrect. Verifie tes identifiants et reessaie.");
+    throw new Error(erreur?.message ?? t("Nom d'utilisateur ou mot de passe incorrect. Verifie tes identifiants et reessaie."));
   }
 
   const data = await reponse.json();

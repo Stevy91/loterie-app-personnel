@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 const DELAI_PAR_DEFAUT_MS = 15000;
 
 // fetch() n'a aucun delai limite par defaut : si la connexion reseau reste
@@ -22,7 +24,7 @@ export async function fetchAvecTimeout(
     return await fetch(url, { ...options, signal: controleur.signal });
   } catch (e: any) {
     if (e?.name === 'AbortError') {
-      throw new Error('La connexion prend trop de temps. Verifie ta connexion et reessaie.');
+      throw new Error(t('La connexion prend trop de temps. Verifie ta connexion et reessaie.'));
     }
     throw e;
   } finally {
@@ -38,8 +40,8 @@ export function messageErreurReseau(e: any): string {
   const msg = typeof e?.message === 'string' ? e.message : '';
 
   if (msg.includes('trop de temps')) {
-    return 'La connexion est trop lente. Rapproche-toi du reseau ou reessaie dans un instant.';
+    return t('La connexion est trop lente. Rapproche-toi du reseau ou reessaie dans un instant.');
   }
 
-  return "Pas de connexion. Verifie que ton WiFi ou tes donnees mobiles (4G) sont actifs, puis reessaie.";
+  return t('Pas de connexion. Verifie que ton WiFi ou tes donnees mobiles (4G) sont actifs, puis reessaie.');
 }

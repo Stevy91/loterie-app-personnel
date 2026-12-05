@@ -10,6 +10,7 @@ import { imprimerRapportSunmi, LigneRapport } from '../sunmiPrint';
 import { Loterie } from '../types';
 import EcranCompte from './EcranCompte';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
+import { t as tr, useLangue } from '../i18n';
 
 interface Props {
   utilisateur: Utilisateur;
@@ -78,6 +79,7 @@ function formaterDateAffichage(date: Date): string {
 }
 
 export default function EcranRapport({ utilisateur, onRetour }: Props) {
+  useLangue(); // redessine l'ecran quand la langue change
   const paddingEntete = usePaddingEntete();
   const [rapportActif, setRapportActif] = useState<'fin_tirage' | 'partiel' | 'f_gagnant' | null>(null);
   const [dateDebut, setDateDebut] = useState(new Date());
@@ -105,7 +107,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
       }
       titre = 'Rapport Partiel';
       lignes = [
-        { label: 'Tirage :', valeur: 'Tout' },
+        { label: 'Tirage :', valeur: tr('Tout') },
         { label: 'Date :', valeur: formaterDateAffichage(datePartiel) },
         { label: "Date D'impression :", valeur: formaterDateAffichage(dateImpression) },
         { label: 'Fiche Vendu :', valeur: String(rapport.fiche_vendu) },
@@ -132,7 +134,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
       titre = 'Rapport Fin Tirage';
       const chiffres = chiffresPeriode(rapport);
       lignes = [
-        { label: 'Tirage :', valeur: loterieChoisie?.nom ?? 'Tout' },
+        { label: 'Tirage :', valeur: loterieChoisie?.nom ?? tr('Tout') },
         { label: 'Date :', valeur: `${formaterDateAffichage(dateDebut)} - ${formaterDateAffichage(dateFin)}` },
         { label: "Date D'impression :", valeur: formaterDateAffichage(dateImpression) },
         { label: 'Fiche Vendu :', valeur: String(rapport.fiche_vendu) },
@@ -152,6 +154,11 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
       alerteSimple('Aucun rapport', "Choisis d'abord un type de rapport (Partiel, Fin Tirage, F.Gagnant).");
       return;
     }
+
+    // Le papier sort dans la langue de l'ecran : le titre et les libelles sont
+    // traduits ici, une fois, plutot qu'a chacune des vingt lignes au-dessus.
+    titre = tr(titre);
+    lignes = lignes.map((ligne) => ({ ...ligne, label: tr(ligne.label) }));
 
     try {
       const config = await obtenirConfiguration();
@@ -280,7 +287,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
         <TouchableOpacity hitSlop={TOUCHE_RETOUR} onPress={onRetour} style={styles.iconeRetour}>
           <Ionicons name="arrow-back" size={22} color="#333" />
         </TouchableOpacity>
-        <Text style={styles.titre}>Rapport</Text>
+        <Text style={styles.titre}>{tr('Rapport')}</Text>
         <View style={{ width: 22 }} />
       </View>
 
@@ -294,7 +301,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
             <View style={styles.iconeCercle}>
               <Ionicons name="pie-chart-outline" size={20} color="#fff" />
             </View>
-            <Text style={styles.boutonTypeTexte}>PARTIEL</Text>
+            <Text style={styles.boutonTypeTexte}>{tr('PARTIEL')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -305,7 +312,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
             <View style={styles.iconeCercle}>
               <Ionicons name="flag-outline" size={20} color="#fff" />
             </View>
-            <Text style={styles.boutonTypeTexte}>FIN TIRAGE</Text>
+            <Text style={styles.boutonTypeTexte}>{tr('FIN TIRAGE')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -316,7 +323,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
             <View style={styles.iconeCercle}>
               <Ionicons name="trophy-outline" size={20} color="#fff" />
             </View>
-            <Text style={styles.boutonTypeTexte}>F.GAGNANT</Text>
+            <Text style={styles.boutonTypeTexte}>{tr('F.GAGNANT')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -327,7 +334,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
             <View style={styles.iconeCercle}>
               <Ionicons name="swap-horizontal-outline" size={20} color="#fff" />
             </View>
-            <Text style={styles.boutonTypeTexte}>TRANSACTION</Text>
+            <Text style={styles.boutonTypeTexte}>{tr('TRANSACTION')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -337,7 +344,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
 
         {rapportActif === 'partiel' && (
           <>
-            <Text style={styles.sousTitre}>Rapport Partiel</Text>
+            <Text style={styles.sousTitre}>{tr('Rapport Partiel')}</Text>
 
             <SelecteurDate date={datePartiel} onChangerDate={setDatePartiel} style={styles.champFiltreSeul} texteStyle={styles.libelleFiltreSeul} />
 
@@ -347,12 +354,12 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
 
             {rapport && (
               <View style={styles.detail}>
-                <LigneDetail label="Tirage :" valeur="Tout" />
-                <LigneDetail label="Date :" valeur={formaterDateAffichage(datePartiel)} />
-                <LigneDetail label="Date D'impression :" valeur={formaterDateAffichage(dateImpression)} />
-                <LigneDetail label="Fiche Vendu :" valeur={String(rapport.fiche_vendu)} />
-                <LigneDetail label="Vente :" valeur={rapport.vente.toFixed(0)} />
-                <LigneDetail label="Commission :" valeur={rapport.commission.toFixed(0)} />
+                <LigneDetail label={tr('Tirage :')} valeur={tr('Tout')} />
+                <LigneDetail label={tr('Date :')} valeur={formaterDateAffichage(datePartiel)} />
+                <LigneDetail label={tr("Date D'impression :")} valeur={formaterDateAffichage(dateImpression)} />
+                <LigneDetail label={tr('Fiche Vendu :')} valeur={String(rapport.fiche_vendu)} />
+                <LigneDetail label={tr('Vente :')} valeur={rapport.vente.toFixed(0)} />
+                <LigneDetail label={tr('Commission :')} valeur={rapport.commission.toFixed(0)} />
               </View>
             )}
           </>
@@ -360,11 +367,11 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
 
         {rapportActif === 'f_gagnant' && (
           <>
-            <Text style={styles.sousTitre}>Rapport Fiche Gagnant</Text>
+            <Text style={styles.sousTitre}>{tr('Rapport Fiche Gagnant')}</Text>
 
             <View style={styles.filtres}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.labelFiltre}>De</Text>
+                <Text style={styles.labelFiltre}>{tr('De')}</Text>
                 <SelecteurDate date={dateGagnantDebut} onChangerDate={setDateGagnantDebut} style={styles.champFiltre} texteStyle={styles.libelleFiltre} />
               </View>
               <View style={{ flex: 1 }}>
@@ -379,10 +386,10 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
 
             {rapportGagnant && (
               <View style={styles.detail}>
-                <LigneDetail label="Date :" valeur={`${formaterDateAffichage(dateGagnantDebut)} - ${formaterDateAffichage(dateGagnantFin)}`} />
-                <LigneDetail label="Fiche Gagnant :" valeur={String(rapportGagnant.fiche_gagnant)} />
-                <LigneDetail label="Total Mise :" valeur={rapportGagnant.total_mise.toFixed(0)} />
-                <LigneDetail label="Total Gain :" valeur={rapportGagnant.total_gain.toFixed(0)} />
+                <LigneDetail label={tr('Date :')} valeur={`${formaterDateAffichage(dateGagnantDebut)} - ${formaterDateAffichage(dateGagnantFin)}`} />
+                <LigneDetail label={tr('Fiche Gagnant :')} valeur={String(rapportGagnant.fiche_gagnant)} />
+                <LigneDetail label={tr('Total Mise :')} valeur={rapportGagnant.total_mise.toFixed(0)} />
+                <LigneDetail label={tr('Total Gain :')} valeur={rapportGagnant.total_gain.toFixed(0)} />
               </View>
             )}
           </>
@@ -390,16 +397,16 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
 
         {rapportActif === 'fin_tirage' && (
           <>
-            <Text style={styles.sousTitre}>Rapport Fin Tirage</Text>
+            <Text style={styles.sousTitre}>{tr('Rapport Fin Tirage')}</Text>
 
             <View style={styles.carteBalance}>
               <Text style={styles.carteBalanceValeur}>{(rapport?.balance ?? balanceActuelle).toFixed(0)}</Text>
-              <Text style={styles.carteBalanceLabel}>BALANCE</Text>
+              <Text style={styles.carteBalanceLabel}>{tr('BALANCE')}</Text>
             </View>
 
             <View style={styles.filtres}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.labelFiltre}>De</Text>
+                <Text style={styles.labelFiltre}>{tr('De')}</Text>
                 <SelecteurDate date={dateDebut} onChangerDate={setDateDebut} style={styles.champFiltre} texteStyle={styles.libelleFiltre} />
               </View>
               <View style={{ flex: 1 }}>
@@ -407,9 +414,9 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
                 <SelecteurDate date={dateFin} onChangerDate={setDateFin} style={styles.champFiltre} texteStyle={styles.libelleFiltre} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.labelFiltre}>Tirage</Text>
+                <Text style={styles.labelFiltre}>{tr('Tirage')}</Text>
                 <TouchableOpacity style={styles.champFiltre} onPress={cyclerLoterie}>
-                  <Text style={styles.libelleFiltre}>{loterieChoisie?.nom ?? 'Tout'}</Text>
+                  <Text style={styles.libelleFiltre}>{loterieChoisie?.nom ?? tr('Tout')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -420,21 +427,21 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
 
             {rapport && (
               <View style={styles.detail}>
-                <LigneDetail label="Tirage :" valeur={loterieChoisie?.nom ?? 'Tout'} />
-                <LigneDetail label="Date :" valeur={`${formaterDateAffichage(dateDebut)} - ${formaterDateAffichage(dateFin)}`} />
-                <LigneDetail label="Date D'impression :" valeur={formaterDateAffichage(dateImpression)} />
-                <LigneDetail label="Fiche Vendu :" valeur={String(rapport.fiche_vendu)} />
-                <LigneDetail label="Fiche Gagnant :" valeur={String(rapport.fiche_gagnant)} />
-                <LigneDetail label="Vente :" valeur={rapport.vente.toFixed(0)} />
-                <LigneDetail label="Commission :" valeur={rapport.commission.toFixed(0)} />
-                <LigneDetail label="Gains dus :" valeur={chiffresPeriode(rapport).gainsDus.toFixed(0)} />
-                <LigneDetail label="Deja paye :" valeur={rapport.paiement.toFixed(0)} />
-                <LigneDetail label="Pas encore paye :" valeur={chiffresPeriode(rapport).pasEncorePaye.toFixed(0)} />
-                <LigneDetail label="Balance :" valeur={chiffresPeriode(rapport).balance.toFixed(0)} />
-                <LigneDetail label="Balance (comm.) :" valeur={chiffresPeriode(rapport).balanceAvecCommission.toFixed(0)} />
+                <LigneDetail label={tr('Tirage :')} valeur={loterieChoisie?.nom ?? tr('Tout')} />
+                <LigneDetail label={tr('Date :')} valeur={`${formaterDateAffichage(dateDebut)} - ${formaterDateAffichage(dateFin)}`} />
+                <LigneDetail label={tr("Date D'impression :")} valeur={formaterDateAffichage(dateImpression)} />
+                <LigneDetail label={tr('Fiche Vendu :')} valeur={String(rapport.fiche_vendu)} />
+                <LigneDetail label={tr('Fiche Gagnant :')} valeur={String(rapport.fiche_gagnant)} />
+                <LigneDetail label={tr('Vente :')} valeur={rapport.vente.toFixed(0)} />
+                <LigneDetail label={tr('Commission :')} valeur={rapport.commission.toFixed(0)} />
+                <LigneDetail label={tr('Gains dus :')} valeur={chiffresPeriode(rapport).gainsDus.toFixed(0)} />
+                <LigneDetail label={tr('Deja paye :')} valeur={rapport.paiement.toFixed(0)} />
+                <LigneDetail label={tr('Pas encore paye :')} valeur={chiffresPeriode(rapport).pasEncorePaye.toFixed(0)} />
+                <LigneDetail label={tr('Balance :')} valeur={chiffresPeriode(rapport).balance.toFixed(0)} />
+                <LigneDetail label={tr('Balance (comm.) :')} valeur={chiffresPeriode(rapport).balanceAvecCommission.toFixed(0)} />
                 {/* Le solde du compte ne depend pas des dates : nomme a part,
                     sinon on le lit comme un resultat de la periode. */}
-                <LigneDetail label="Solde du compte :" valeur={rapport.balance.toFixed(0)} />
+                <LigneDetail label={tr('Solde du compte :')} valeur={rapport.balance.toFixed(0)} />
               </View>
             )}
           </>

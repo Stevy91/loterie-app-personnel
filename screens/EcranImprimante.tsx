@@ -8,6 +8,7 @@ import { autoriserBluetooth, definirImprimanteChoisie, obtenirImprimanteChoisie 
 import BluetoothPrinter, { AppareilBluetooth } from '../modules/bluetooth-printer';
 import { obtenirPilote, reinitialiserPilote } from '../pilotes/pilote';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
+import { t as tr, useLangue } from '../i18n';
 
 interface Props {
   onRetour: () => void;
@@ -28,6 +29,7 @@ interface Props {
  * ecran que le systeme fait deja bien.
  */
 export default function EcranImprimante({ onRetour }: Props) {
+  useLangue(); // redessine l'ecran quand la langue change
   const paddingEntete = usePaddingEntete();
   const [appareils, setAppareils] = useState<AppareilBluetooth[]>([]);
   const [choisie, setChoisie] = useState<string | null>(null);
@@ -80,13 +82,13 @@ export default function EcranImprimante({ onRetour }: Props) {
 
       await pilote.setAlignment('center');
       await pilote.setTextStyle('bold', true);
-      await pilote.printText('TEST IMPRESSION\n');
+      await pilote.printText(tr('TEST IMPRESSION') + '\n');
       await pilote.setTextStyle('bold', false);
       await pilote.printText('\n');
       await pilote.setAlignment('left');
-      await pilote.printText(`Pilote : ${pilote.nom}\n`);
-      await pilote.printText(`Date : ${new Date().toLocaleString()}\n`);
-      await pilote.printText('\nSi tu lis ceci, l imprimante est prete.\n');
+      await pilote.printText(tr('Pilote : :nom', { nom: pilote.nom }) + '\n');
+      await pilote.printText(tr('Date : :date', { date: new Date().toLocaleString() }) + '\n');
+      await pilote.printText('\n' + tr('Si tu lis ceci, l imprimante est prete.') + '\n');
       await pilote.lineWrap(3);
 
       await pilote.terminer();
@@ -102,15 +104,12 @@ export default function EcranImprimante({ onRetour }: Props) {
         <TouchableOpacity hitSlop={TOUCHE_RETOUR} onPress={onRetour} style={styles.iconeRetour}>
           <Ionicons name="arrow-back" size={22} color="#333" />
         </TouchableOpacity>
-        <Text style={styles.titre}>Imprimante</Text>
+        <Text style={styles.titre}>{tr('Imprimante')}</Text>
         <View style={{ width: 22 }} />
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-        <Text style={styles.explication}>
-          Choisis l'imprimante qui doit sortir les fiches. Laisse sur Automatique si le terminal
-          a sa propre imprimante.
-        </Text>
+        <Text style={styles.explication}>{tr("Choisis l'imprimante qui doit sortir les fiches. Laisse sur Automatique si le terminal a sa propre imprimante.")}</Text>
 
         {chargement ? (
           <ActivityIndicator size="large" style={{ marginTop: 24 }} />
@@ -127,8 +126,8 @@ export default function EcranImprimante({ onRetour }: Props) {
                 color={choisie === null ? '#2563eb' : '#9ca3af'}
               />
               <View style={styles.carteTexte}>
-                <Text style={styles.carteTitre}>Automatique</Text>
-                <Text style={styles.carteDetail}>L'imprimante du terminal, si elle existe.</Text>
+                <Text style={styles.carteTitre}>{tr('Automatique')}</Text>
+                <Text style={styles.carteDetail}>{tr("L'imprimante du terminal, si elle existe.")}</Text>
               </View>
             </TouchableOpacity>
 
@@ -157,12 +156,14 @@ export default function EcranImprimante({ onRetour }: Props) {
             {appareils.length === 0 && (
               <View style={styles.vide}>
                 <Text style={styles.videTitre}>
-                  {permissionRefusee ? 'Permission Bluetooth refusee' : 'Aucun appareil appaire'}
+                  {permissionRefusee ? tr('Permission Bluetooth refusee') : tr('Aucun appareil appaire')}
                 </Text>
                 <Text style={styles.videTexte}>
                   {permissionRefusee
-                    ? "Autorise le Bluetooth pour l'application dans les reglages Android, puis reviens ici."
-                    : "Allume l'imprimante, appaire-la dans les reglages Bluetooth d'Android (code 0000 ou 1234 le plus souvent), puis actualise."}
+                    ? tr("Autorise le Bluetooth pour l'application dans les reglages Android, puis reviens ici.")
+                    : tr(
+                        "Allume l'imprimante, appaire-la dans les reglages Bluetooth d'Android (code 0000 ou 1234 le plus souvent), puis actualise."
+                      )}
                 </Text>
               </View>
             )}
@@ -176,7 +177,7 @@ export default function EcranImprimante({ onRetour }: Props) {
               >
                 {enCours === 'actualiser'
                   ? <ActivityIndicator size="small" color="#374151" />
-                  : <Text style={styles.boutonSecondaireTexte}>Actualiser</Text>}
+                  : <Text style={styles.boutonSecondaireTexte}>{tr('Actualiser')}</Text>}
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -187,7 +188,7 @@ export default function EcranImprimante({ onRetour }: Props) {
               >
                 {enCours === 'test'
                   ? <ActivityIndicator size="small" color="#fff" />
-                  : <Text style={styles.boutonTexte}>Page de test</Text>}
+                  : <Text style={styles.boutonTexte}>{tr('Page de test')}</Text>}
               </TouchableOpacity>
             </View>
           </>

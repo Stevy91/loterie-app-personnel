@@ -3,6 +3,7 @@ import { obtenirPilote, Pilote } from './pilotes/pilote';
 import * as Application from 'expo-application';
 import * as ImageManipulator from 'expo-image-manipulator';
 
+import { t } from './i18n';
 import { TicketResponse } from './types';
 
 const LARGEUR_PAPIER_PIXELS = 384; // papier 58mm
@@ -240,16 +241,16 @@ async function imprimerEntete(entete: EnteteRecu, titre: string, dateCreation?: 
   const telAgent = formaterTelephone(entete.telephoneAgent);
   const telProprietaire = formaterTelephone(entete.telephoneProprietaire);
   const ligneTel = telAgent || telProprietaire
-    ? `Tel: ${telAgent || '-'} / ${telProprietaire || '-'}\n`
+    ? `${t('Tel:')} ${telAgent || '-'} / ${telProprietaire || '-'}\n`
     : '';
 
   await imprimante.printText(
-    `POS: ${entete.posId}\n` +
-      `Vendeur: ${entete.vendeurNom}\n` +
-      `Addresse : ${entete.adresseAgent || '-'}\n` +
-      `Central: ${entete.adresseProprietaire || '-'}\n` +
+    `${t('POS:')} ${entete.posId}\n` +
+      `${t('Vendeur:')} ${entete.vendeurNom}\n` +
+      `${t('Addresse :')} ${entete.adresseAgent || '-'}\n` +
+      `${t('Central:')} ${entete.adresseProprietaire || '-'}\n` +
       ligneTel +
-      `Date: ${formaterDate(dateCreation ?? new Date())}\n`
+      `${t('Date:')} ${formaterDate(dateCreation ?? new Date())}\n`
   );
   await imprimante.printText(SEPARATEUR);
 }
@@ -260,7 +261,7 @@ async function imprimerPied(texteFiche?: string | null): Promise<void> {
     await imprimante.printText(`${texteFiche}\n`);
   }
   await imprimante.setAlignment('left');
-  await imprimante.printText(`Impression: ${formaterDate(new Date())}\n`);
+  await imprimante.printText(`${t('Impression:')} ${formaterDate(new Date())}\n`);
   await imprimante.lineWrap(3);
   try {
     await imprimante.cutPaper();
@@ -283,7 +284,7 @@ async function composerFiches(tickets: TicketResponse[], entete: EnteteRecu): Pr
   // une fiche reimprimee 2 jours apres garde ainsi sa date d'origine. La date
   // d'impression reelle reste affichee en bas (« Impression: ... »).
   const dateCreation = tickets[0]?.created_at ? new Date(tickets[0].created_at) : new Date();
-  await imprimerEntete(entete, '***Fiche Original***', dateCreation);
+  await imprimerEntete(entete, t('***Fiche Original***'), dateCreation);
 
   let grandTotal = 0;
 
@@ -292,7 +293,7 @@ async function composerFiches(tickets: TicketResponse[], entete: EnteteRecu): Pr
     await imprimante.setAlignment('center');
     // Un seul appel (numero de ticket + zone) pour eviter tout espace
     // parasite entre les deux lignes.
-    await imprimante.printText(`#ticket: ${ticket.numero_ticket}\n${zoneNom}\n`);
+    await imprimante.printText(`${t('#ticket:')} ${ticket.numero_ticket}\n${zoneNom}\n`);
 
     // On separe les boules jouees des mariages gratuits « bonus » (generes
     // automatiquement) : ces derniers s'affichent en bas de la zone, sous un titre.
@@ -325,7 +326,7 @@ async function composerFiches(tickets: TicketResponse[], entete: EnteteRecu): Pr
     if (mariagesBonus.length > 0) {
       await imprimante.setAlignment('center');
       await imprimante.setTextStyle('bold', true);
-      await imprimante.printText('--- Mariage Gratuit ---\n');
+      await imprimante.printText(`--- ${t('Mariage Gratuit')} ---\n`);
       await imprimante.setTextStyle('bold', false);
       await imprimante.setAlignment('left');
       for (const mise of mariagesBonus) {
@@ -336,7 +337,7 @@ async function composerFiches(tickets: TicketResponse[], entete: EnteteRecu): Pr
     await imprimante.printText(SEPARATEUR);
     await imprimante.setTextStyle('bold', true);
     await imprimante.printColumnsText(
-      ['Total =>', `${Number(ticket.montant_total).toFixed(2)} HTG`],
+      [t('Total =>'), `${Number(ticket.montant_total).toFixed(2)} HTG`],
       [14, 13],
       ['left', 'right']
     );
@@ -349,7 +350,7 @@ async function composerFiches(tickets: TicketResponse[], entete: EnteteRecu): Pr
   if (tickets.length > 1) {
     await imprimante.setTextStyle('bold', true);
     await imprimante.printColumnsText(
-      ['Grand Total =>', `${grandTotal.toFixed(2)} HTG`],
+      [t('Grand Total =>'), `${grandTotal.toFixed(2)} HTG`],
       [14, 13],
       ['left', 'right']
     );
@@ -425,12 +426,12 @@ async function composerTransactions(
   transactions: LigneTransaction[],
   entete: EnteteRecu
 ): Promise<void> {
-  await imprimerEntete(entete, 'Rapport Transaction');
+  await imprimerEntete(entete, t('Rapport Transaction'));
 
   await imprimante.setAlignment('left');
-  await imprimante.printColumnsText(['Solde', `${resume.balance.toFixed(0)} HTG`], [16, 11], ['left', 'right']);
-  await imprimante.printColumnsText(['Total Recharge', `${resume.totalRecharge.toFixed(0)} HTG`], [16, 11], ['left', 'right']);
-  await imprimante.printColumnsText(['Total Retrait', `${resume.totalRetrait.toFixed(0)} HTG`], [16, 11], ['left', 'right']);
+  await imprimante.printColumnsText([t('Solde'), `${resume.balance.toFixed(0)} HTG`], [16, 11], ['left', 'right']);
+  await imprimante.printColumnsText([t('Total Recharge'), `${resume.totalRecharge.toFixed(0)} HTG`], [16, 11], ['left', 'right']);
+  await imprimante.printColumnsText([t('Total Retrait'), `${resume.totalRetrait.toFixed(0)} HTG`], [16, 11], ['left', 'right']);
   await imprimante.setAlignment('center');
   await imprimante.printText(SEPARATEUR);
 

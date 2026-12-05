@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import { abregerMise, imprimerFichesSunmi } from '../sunmiPrint';
 import { Tirage, TicketResponse } from '../types';
 import EcranCreerFiche, { FicheDeDepart } from './EcranCreerFiche';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
+import { t as tr, useLangue } from '../i18n';
 
 interface Props {
   ticketId: number;
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Props) {
+  useLangue(); // redessine l'ecran quand la langue change
   const paddingEntete = usePaddingEntete();
   // Marge basse : evite que le dernier bouton passe sous la barre de navigation.
   const insets = useSafeAreaInsets();
@@ -39,13 +41,22 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
   const [tiragesOuverts, setTiragesOuverts] = useState<Tirage[]>([]);
   const [zonesChoisies, setZonesChoisies] = useState<number[]>([]);
 
-  // « Modifier avant de rejouer » : on repasse par l'ecran de vente, pre-rempli
-  // avec la fiche. Plutot que de bricoler un second editeur dans cette
-  // fenetre : l'ecran de vente sait deja ajouter, retirer, changer un montant,
-  // generer des mariages, et il applique les limites de mise. Un editeur de
-  // secours serait forcement moins complet, et il faudrait le maintenir en
-  // double.
+  // « Rejouer et modifier » : on repasse par l'ecran de vente, pre-rempli avec
+  // la fiche. Plutot que de bricoler un second editeur dans cette fenetre :
+  // l'ecran de vente sait deja ajouter, retirer, changer un montant, generer
+  // des mariages, et il applique les limites de mise. Un editeur de secours
+  // serait forcement moins complet, et il faudrait le maintenir en double.
   const [ficheDeDepart, setFicheDeDepart] = useState<FicheDeDepart | null>(null);
+
+  /**
+   * Cle anti-doublon du rejeu en cours.
+   *
+   * Gardee entre deux tentatives : si le vendeur reappuie apres un echec
+   * reseau, la MEME cle repart et le serveur rend la fiche qu'il a deja
+   * creee au lieu d'en faire une seconde. Remise a zero une fois le rejeu
+   * abouti, sinon rejouer deux fois de suite renverrait la premiere fiche.
+   */
+  const cleRejeu = useRef<string | null>(null);
 
   useEffect(() => {
     charger();
@@ -75,7 +86,7 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
     if (!ticket) return;
     alerteConfirmation(
       'Payer le gain',
-      `Confirmer le paiement de ${Number(ticket.gain_total).toFixed(2)} HTG au client ?`,
+      tr('Confirmer le paiement de :montant HTG au client ?', { montant: Number(ticket.gain_total).toFixed(2) }),
       payer,
       'Oui'
     );
@@ -196,13 +207,27 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
       const modele = modeleDeMises();
       const crees: TicketResponse[] = [];
 
+      // Cle anti-doublon, comme a la vente. Le rejeu n'en avait pas : un appel
+      // trop long etait abandonne cote POS, le vendeur reappuyait, et le
+      // serveur -- qui avait bien enregistre la premiere -- en creait une
+      // seconde. C'est ce qui produisait deux fiches identiques a deux minutes
+      // d'intervalle.
+      if (cleRejeu.current === null) {
+        cleRejeu.current = `rejeu-${ticket.id}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      }
+
       for (const tirageId of zonesChoisies) {
         const reponse = await appelApi('/tickets', {
           method: 'POST',
           body: JSON.stringify({
+            // Une cle par ZONE : chaque zone donne sa propre fiche.
+            cle_idempotence: `${cleRejeu.current}-${tirageId}`,
             mises: modele.map((m) => ({ ...m, tirage_id: tirageId })),
           }),
-        });
+          // Meme delai qu'a la vente : une fiche de plusieurs dizaines de
+          // mises depasse les 15 secondes par defaut, et c'est precisement
+          // cet abandon qui faisait reessayer le vendeur.
+        }, 60000);
 
         if (!reponse.ok) {
           const erreur = await reponse.json();
@@ -222,10 +247,14 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
       // sans cette proposition il fallait sortir de l'ecran, retrouver la
       // nouvelle fiche dans la liste, l'ouvrir, puis l'imprimer -- une par
       // zone. On imprime les fiches REJOUEES, pas celle d'origine.
+      // Rejeu abouti : la cle a fait son office. Sans cette remise a zero,
+      // rejouer une seconde fois la meme fiche renverrait la premiere.
+      cleRejeu.current = null;
+
       const numeros = crees.map((t) => t.numero_ticket).join(', ');
       alerteConfirmation(
-        crees.length > 1 ? `${crees.length} fiches rejouees` : 'Fiche rejouee',
-        `Nouvelle(s) fiche(s) : ${numeros}\n\nImprimer maintenant ?`,
+        crees.length > 1 ? tr(':nb fiches rejouees', { nb: crees.length }) : tr('Fiche rejouee'),
+        tr('Nouvelle(s) fiche(s) : :numeros\n\nImprimer maintenant ?', { numeros }),
         () => {
           void imprimerFiches(crees);
         },
@@ -344,43 +373,43 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 + insets.bottom }}>
         <View style={styles.infos}>
           <View style={styles.ligneInfo}>
-            <Text style={styles.labelInfo}>Ref code:</Text>
+            <Text style={styles.labelInfo}>{tr('Ref code:')}</Text>
             <Text style={styles.valeurInfo}>{ticket.numero_ticket}</Text>
           </View>
           <View style={styles.ligneInfo}>
-            <Text style={styles.labelInfo}>Tirage:</Text>
+            <Text style={styles.labelInfo}>{tr('Tirage:')}</Text>
             <Text style={styles.valeurInfo}>{loterieNom}</Text>
           </View>
           <View style={styles.ligneInfo}>
-            <Text style={styles.labelInfo}>Mise:</Text>
+            <Text style={styles.labelInfo}>{tr('Mise:')}</Text>
             <Text style={styles.valeurInfo}>{Number(ticket.montant_total).toFixed(2)}HTG</Text>
           </View>
           <View style={styles.ligneInfo}>
-            <Text style={styles.labelInfo}>Gain:</Text>
+            <Text style={styles.labelInfo}>{tr('Gain:')}</Text>
             <Text style={styles.valeurInfo}>{Number(ticket.gain_total).toFixed(2)}HTG</Text>
           </View>
           <View style={styles.ligneInfo}>
-            <Text style={styles.labelInfo}>Gagne:</Text>
-            <Text style={[styles.valeurBadge, { color: gagne ? '#16a34a' : '#dc2626' }]}>{gagne ? 'Oui' : 'Non'}</Text>
+            <Text style={styles.labelInfo}>{tr('Gagne:')}</Text>
+            <Text style={[styles.valeurBadge, { color: gagne ? '#16a34a' : '#dc2626' }]}>{gagne ? tr('Oui') : tr('Non')}</Text>
           </View>
           <View style={styles.ligneInfo}>
-            <Text style={styles.labelInfo}>Paye:</Text>
+            <Text style={styles.labelInfo}>{tr('Paye:')}</Text>
             <Text style={[styles.valeurBadge, { color: ticket.paye ? '#16a34a' : '#dc2626' }]}>
-              {ticket.paye ? 'Oui' : 'Non'}
+              {ticket.paye ? tr('Oui') : tr('Non')}
             </Text>
           </View>
           <View style={styles.ligneInfo}>
-            <Text style={styles.labelInfo}>Date et heure:</Text>
+            <Text style={styles.labelInfo}>{tr('Date et heure:')}</Text>
             <Text style={styles.valeurInfo}>{new Date(ticket.created_at).toLocaleString()}</Text>
           </View>
         </View>
 
         <View style={styles.ligneEnteteTableau}>
-          <Text style={[styles.celluleEntete, { flex: 0.9 }]}>Lotto</Text>
-          <Text style={[styles.celluleEntete, { flex: 1 }]}>Boule</Text>
-          <Text style={[styles.celluleEntete, { flex: 1 }]}>Montant</Text>
-          <Text style={[styles.celluleEntete, { flex: 0.8 }]}>Gagne</Text>
-          <Text style={[styles.celluleEntete, { flex: 1 }]}>Gain</Text>
+          <Text style={[styles.celluleEntete, { flex: 0.9 }]}>{tr('Lotto')}</Text>
+          <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Boule')}</Text>
+          <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Montant')}</Text>
+          <Text style={[styles.celluleEntete, { flex: 0.8 }]}>{tr('Gagne')}</Text>
+          <Text style={[styles.celluleEntete, { flex: 1 }]}>{tr('Gain')}</Text>
         </View>
 
         {ticket.mises.map((mise) => {
@@ -402,7 +431,7 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
               </View>
               <Text style={[styles.cellule, { flex: 1 }]}>{Number(mise.montant).toFixed(2)} HTG</Text>
               <Text style={[styles.cellule, { flex: 0.8, color: misesGagnee ? '#16a34a' : '#dc2626' }]}>
-                {misesGagnee ? 'Oui' : 'Non'}
+                {misesGagnee ? tr('Oui') : tr('Non')}
               </Text>
               <Text style={[styles.cellule, { flex: 1 }]}>{Number(mise.gain_reel).toFixed(2)} HTG</Text>
             </View>
@@ -429,7 +458,7 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
                   ? <ActivityIndicator size="small" color="#fff" />
                   : <Ionicons name={icone as any} size={20} color="#fff" />}
               </View>
-              <Text style={styles.carteActionTexte}>{libelle}</Text>
+              <Text style={styles.carteActionTexte}>{tr(libelle)}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -440,10 +469,8 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
       <Modal visible={modalRejeu} transparent animationType="fade" onRequestClose={() => setModalRejeu(false)}>
         <View style={styles.fondModal}>
           <View style={styles.boiteModal}>
-            <Text style={styles.titreModal}>Rejouer cette fiche</Text>
-            <Text style={styles.sousTitreModal}>
-              Selectionne une ou plusieurs zones ou rejouer les memes boules.
-            </Text>
+            <Text style={styles.titreModal}>{tr('Rejouer cette fiche')}</Text>
+            <Text style={styles.sousTitreModal}>{tr('Selectionne une ou plusieurs zones ou rejouer les memes boules.')}</Text>
 
             {/* Zones en puces sur la meme ligne (retour a la ligne automatique). */}
             <ScrollView style={styles.listeZones}>
@@ -466,7 +493,10 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
             </ScrollView>
 
             <Text style={styles.resumeModal}>
-              {modeleDeMises().length} boule(s) &times; {zonesChoisies.length} zone(s) ={' '}
+              {tr(':boules boule(s) × :zones zone(s) =', {
+                boules: modeleDeMises().length,
+                zones: zonesChoisies.length,
+              })}{' '}
               <Text style={styles.resumeTotal}>{totalRejeu.toFixed(2)} HTG</Text>
             </Text>
 
@@ -480,12 +510,12 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
               disabled={zonesChoisies.length === 0}
             >
               <Ionicons name="create-outline" size={18} color="#2563eb" />
-              <Text style={styles.boutonModifierTexte}>Modifier avant de rejouer</Text>
+              <Text style={styles.boutonModifierTexte}>{tr('Modifier avant de rejouer')}</Text>
             </TouchableOpacity>
 
             <View style={styles.actionsModal}>
               <TouchableOpacity style={styles.boutonAnnuler} onPress={() => setModalRejeu(false)}>
-                <Text style={styles.boutonAnnulerTexte}>Annuler</Text>
+                <Text style={styles.boutonAnnulerTexte}>{tr('Annuler')}</Text>
               </TouchableOpacity>
               {/* Ce bouton engage de l'argent : il n'etait protege que contre
                   une liste de zones vide, pas contre un second appui. Sur un
@@ -498,7 +528,7 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
               >
                 {actionEnCours === 'rejouer'
                   ? <ActivityIndicator size="small" color="#fff" />
-                  : <Text style={styles.boutonTexte}>Rejouer</Text>}
+                  : <Text style={styles.boutonTexte}>{tr('Rejouer')}</Text>}
               </TouchableOpacity>
             </View>
           </View>

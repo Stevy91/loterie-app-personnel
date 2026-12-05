@@ -1,5 +1,6 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 
+import { t } from './i18n';
 import { getItem, removeItem, setItem } from './storage';
 
 /**
@@ -57,10 +58,10 @@ export async function autoriserBluetooth(): Promise<boolean> {
     if (await PermissionsAndroid.check(permission)) return true;
 
     const reponse = await PermissionsAndroid.request(permission, {
-      title: 'Imprimante Bluetooth',
-      message: "L'application a besoin du Bluetooth pour envoyer les fiches a l'imprimante.",
-      buttonPositive: 'Autoriser',
-      buttonNegative: 'Non',
+      title: t('Imprimante Bluetooth'),
+      message: t("L'application a besoin du Bluetooth pour envoyer les fiches a l'imprimante."),
+      buttonPositive: t('Autoriser'),
+      buttonNegative: t('Non'),
     });
 
     return reponse === PermissionsAndroid.RESULTS.GRANTED;
