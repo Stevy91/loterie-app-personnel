@@ -1039,9 +1039,29 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
 
         if (!reponse.ok) {
           const erreur = await reponse.json();
+
           // Si une zone precedente a deja ete enregistree, on l'annule pour
           // ne pas laisser une fiche invisible deduite du solde.
-          await Promise.all(resultats.map((t) => appelApi(`/tickets/${t.id}/annuler`, { method: 'POST' }).catch(() => {})));
+          const annulations = await Promise.all(
+            resultats.map((t) =>
+              appelApi(`/tickets/${t.id}/annuler`, { method: 'POST' })
+                .then((r) => r.ok)
+                .catch(() => false),
+            ),
+          );
+
+          // Ces fiches-la n'existent plus : la cle d'envoi ne doit plus
+          // servir. Le serveur reconnait une cle deja vue et rend la fiche
+          // correspondante SANS regarder son statut -- en la gardant, le
+          // vendeur qui corrige sa saisie et revalide recevrait les fiches
+          // ANNULEES au lieu de neuves.
+          //
+          // Sauf si une annulation a echoue : la fiche est alors toujours la,
+          // et c'est justement la cle qui empeche d'en creer une seconde.
+          if (annulations.every(Boolean)) {
+            cleEnvoi.current = null;
+          }
+
           // Le serveur a repondu et a refuse : ce n'est pas un probleme de
           // reseau, et son message dit pourquoi (limite depassee, zone
           // fermee...). Il doit arriver tel quel au vendeur.
