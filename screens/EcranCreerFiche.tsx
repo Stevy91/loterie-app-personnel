@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActionsUniques } from '../actionUnique';
 import { alerteConfirmation, alerteSimple } from '../alerte';
-import { appelApi } from '../api';
+import { appelApi, ErreurServeur, estErreurServeur } from '../api';
 import { messageErreurReseau } from '../fetchAvecTimeout';
 import { obtenirNumeroSeriePosStocke, Utilisateur } from '../auth';
 import { obtenirConfiguration } from '../configuration';
@@ -30,6 +30,15 @@ import { imprimerFichesSunmi } from '../sunmiPrint';
 // importe la fonction de traduction sous le nom « tr ».
 import { t as tr, useLangue } from '../i18n';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
+
+/**
+ * Attente maximale du test de connexion joue avant d'envoyer une vente.
+ *
+ * Court exprès : il ne s'agit pas d'attendre une reponse utile, seulement de
+ * savoir si le serveur repond. Au-dela, autant considerer qu'il ne repond pas
+ * -- et le vendeur n'attend pas devant son ecran.
+ */
+const DELAI_TEST_RESEAU_MS = 5000;
 
 /**
  * Fiche de depart, quand on arrive ici depuis « Rejouer » : les zones et les
@@ -938,6 +947,35 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
     return groupes;
   }
 
+  /**
+   * Le serveur repond-il, maintenant ?
+   *
+   * Pose la question AVANT d'envoyer la vente : sans reseau, rien ne part,
+   * donc rien ne peut etre enregistre, et le vendeur n'a aucun doute a lever.
+   *
+   * On interroge le serveur lui-meme et non l'etat du wifi : un POS accroche a
+   * une borne sans internet se declare « connecte » alors qu'aucun appel ne
+   * passe. C'est le cas courant en bord de route.
+   *
+   * Cela retrecit la fenetre, sans la fermer : si la coupure survient apres le
+   * depart de la requete, le serveur peut l'avoir recue et enregistre la fiche
+   * sans que l'app le sache. C'est pour ce cas-la que l'echec d'envoi renvoie
+   * le vendeur vers « Liste Fiches » au lieu de lui dire de reessayer.
+   */
+  async function serveurJoignable(): Promise<boolean> {
+    try {
+      // N'importe quelle reponse suffit, meme une erreur : elle prouve que le
+      // reseau passe. On ne regarde PAS si elle est bonne -- sinon une panne
+      // passagere de cet appel-la empecherait toute vente, alors que la
+      // connexion est la.
+      await appelApi('/configuration', {}, DELAI_TEST_RESEAU_MS);
+      return true;
+    } catch {
+      // Rien n'est revenu, ou le delai est passe : pas de reseau.
+      return false;
+    }
+  }
+
   async function validerTicket() {
     if (lignes.length === 0) {
       alerteSimple('Ticket vide', 'Ajoute au moins une ligne avant de valider.');
@@ -963,6 +1001,18 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
 
     try {
       setEnvoiEnCours(true);
+
+      // Pas de reseau : on n'envoie rien. La fiche reste a l'ecran, le vendeur
+      // la revalidera telle quelle quand la connexion reviendra -- sans avoir
+      // a se demander si une premiere est deja partie.
+      if (!(await serveurJoignable())) {
+        alerteSimple(
+          'Pas de connexion internet',
+          "La fiche n'a PAS ete envoyee. Elle est toujours a l'ecran : attends que la connexion revienne et appuie de nouveau sur valider.",
+        );
+        return;
+      }
+
       const resultats: TicketResponse[] = [];
 
       for (const idZone of idsZones) {
@@ -992,7 +1042,10 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
           // Si une zone precedente a deja ete enregistree, on l'annule pour
           // ne pas laisser une fiche invisible deduite du solde.
           await Promise.all(resultats.map((t) => appelApi(`/tickets/${t.id}/annuler`, { method: 'POST' }).catch(() => {})));
-          throw new Error(erreur.message ?? 'Erreur inconnue');
+          // Le serveur a repondu et a refuse : ce n'est pas un probleme de
+          // reseau, et son message dit pourquoi (limite depassee, zone
+          // fermee...). Il doit arriver tel quel au vendeur.
+          throw new ErreurServeur(erreur.message ?? 'Erreur inconnue');
         }
 
         resultats.push(await reponse.json());
@@ -1004,7 +1057,25 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       cleEnvoi.current = null;
       setTickets(resultats);
     } catch (e: any) {
-      alerteSimple('Attention', e.message ?? 'Impossible de creer le ticket.');
+      if (estErreurServeur(e)) {
+        alerteSimple('Attention', e.message);
+        return;
+      }
+
+      // Le reseau a lache APRES le depart de la requete. Le serveur l'a
+      // peut-etre recue et enregistre la fiche : l'app ne peut pas le savoir,
+      // une requete partie ne se rappelle pas.
+      //
+      // On ne dit donc PAS « reessaie ». Tant que le vendeur reste sur cet
+      // ecran, reappuyer est sans danger (la meme cle d'envoi repart et le
+      // serveur rend la fiche deja creee) -- mais s'il va voir la liste, cet
+      // ecran est ferme et la cle perdue : ressaisir les memes boules creerait
+      // alors une VRAIE deuxieme fiche. D'ou la consigne : regarder d'abord,
+      // et ne refaire que si elle n'y est pas.
+      alerteSimple(
+        'Pas de connexion internet',
+        "La fiche est peut-etre deja enregistree. Va voir dans « Liste Fiches » : si elle y est, ne la refais pas.",
+      );
     } finally {
       setEnvoiEnCours(false);
     }

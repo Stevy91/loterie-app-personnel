@@ -2,6 +2,36 @@ import { API_URL } from './config';
 import { obtenirToken } from './auth';
 import { fetchAvecTimeout } from './fetchAvecTimeout';
 
+/**
+ * Le serveur a repondu, et il a refuse : limite de mise depassee, zone fermee,
+ * solde insuffisant... Son message explique pourquoi et doit arriver tel quel
+ * au vendeur.
+ *
+ * A distinguer d'une panne de reseau, ou l'app ne sait justement PAS ce que le
+ * serveur a fait -- il a pu enregistrer la fiche sans pouvoir le dire. Les
+ * deux demandent au vendeur des gestes opposes : corriger sa saisie d'un cote,
+ * aller verifier la liste des fiches de l'autre.
+ */
+export class ErreurServeur extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ErreurServeur';
+  }
+}
+
+/**
+ * Cette erreur vient-elle du serveur (et non du reseau) ?
+ *
+ * On ne se fie pas au seul « instanceof » : une classe qui herite d'Error
+ * perd cette verification des que le code est transpile vers une cible
+ * ancienne, en silence. Le nom, lui, survit. Se tromper ici afficherait
+ * « pas de connexion » a un vendeur dont la mise depasse simplement la
+ * limite -- il chercherait son reseau au lieu de corriger sa fiche.
+ */
+export function estErreurServeur(e: unknown): e is ErreurServeur {
+  return e instanceof ErreurServeur || (e as any)?.name === 'ErreurServeur';
+}
+
 // Gestionnaire appele quand la session n'est plus valide : compte suspendu
 // (403 + compte_suspendu) OU token revoque/expire (401). App.tsx l'enregistre
 // pour deconnecter aussitot vers l'ecran de login.

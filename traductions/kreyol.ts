@@ -162,7 +162,10 @@ export const KREYOL: Record<string, string> = {
   "Ajoute au moins une ligne avant d'imprimer.":
     'Ajoute omwen yon liy anvan ou enprime.',
   'Fiche vide': 'Fich la vid',
-  'Impossible de creer le ticket.': 'Nou pa ka kreye tikè a.',
+  "La fiche n'a PAS ete envoyee. Elle est toujours a l'ecran : attends que la connexion revienne et appuie de nouveau sur valider.":
+    'Fich la PA pati. Li toujou sou ekran an : tann entènèt la tounen epi peze valide ankò.',
+  'La fiche est peut-etre deja enregistree. Va voir dans « Liste Fiches » : si elle y est, ne la refais pas.':
+    'Fich la ka deja anrejistre. Al gade nan « Lis Fich » : si li la, pa refè l.',
   // « gratis » s'ecrit pareil dans les deux langues : pas de ligne pour lui.
   'Mariage Gratuit': 'Mariaj Gratis',
   Partager: 'Pataje',
