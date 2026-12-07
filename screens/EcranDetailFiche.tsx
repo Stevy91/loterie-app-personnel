@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useActionsUniques } from '../actionUnique';
 import { alerteConfirmation, alerteSimple } from '../alerte';
-import { appelApi } from '../api';
+import { appelApi, ErreurServeur, estErreurServeur, serveurJoignable } from '../api';
 import { obtenirNumeroSeriePosStocke, Utilisateur } from '../auth';
 import { obtenirConfiguration } from '../configuration';
 import { abregerMise, imprimerFichesSunmi } from '../sunmiPrint';
@@ -168,8 +168,15 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
       setTiragesOuverts(tiragesDuJour);
       setZonesChoisies(preCochees);
       setModalRejeu(true);
-    } catch (e: any) {
-      alerteSimple('Attention', e.message ?? 'Impossible de charger les zones.');
+    } catch {
+      // appelApi ne leve pas sur une reponse d'erreur : s'il leve ici, c'est
+      // le reseau. Rien n'a ete cree, donc reessayer est sans danger -- on le
+      // dit, plutot que d'afficher le « Network request failed » brut que
+      // voyait le vendeur.
+      alerteSimple(
+        'Pas de connexion internet',
+        'Impossible de charger les zones. Rien n\'a ete envoye : reessaie quand la connexion revient.',
+      );
     } finally {
       setEnCours(false);
     }
@@ -198,6 +205,17 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
     try {
       setEnCours(true);
       setModalRejeu(false);
+
+      // Pas de reseau : on n'envoie rien. Comme a la vente -- sans envoi, rien
+      // ne peut etre enregistre, donc le vendeur n'a aucun doute a lever. Il
+      // rouvrira la fiche et rejouera quand la connexion reviendra.
+      if (!(await serveurJoignable())) {
+        alerteSimple(
+          'Pas de connexion internet',
+          "Le rejeu n'a PAS ete envoye. Attends que la connexion revienne et appuie de nouveau sur Rejouer.",
+        );
+        return;
+      }
 
       // UNE FICHE PAR ZONE, comme a la vente (voir EcranCreerFiche). Tout le
       // reste du systeme compte une fiche pour une zone : l'impression, les
@@ -231,13 +249,33 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
 
         if (!reponse.ok) {
           const erreur = await reponse.json();
+
           // Une zone refusee (plafond atteint, zone fermee) annule celles deja
           // parties : sinon le vendeur paie des fiches qu'il n'a pas voulues,
           // pour un rejeu qu'il croit avoir echoue.
-          await Promise.all(
-            crees.map((t) => appelApi(`/tickets/${t.id}/annuler`, { method: 'POST' }).catch(() => {}))
+          const annulations = await Promise.all(
+            crees.map((t) =>
+              appelApi(`/tickets/${t.id}/annuler`, { method: 'POST' })
+                .then((r) => r.ok)
+                .catch(() => false)
+            )
           );
-          throw new Error(erreur.message ?? 'Erreur inconnue');
+
+          // Ces fiches-la n'existent plus : la cle ne doit plus servir. Le
+          // serveur reconnait une cle deja vue et rend la fiche correspondante
+          // SANS regarder son statut -- en la gardant, le vendeur qui choisit
+          // d'autres zones et rejoue recevrait les fiches ANNULEES au lieu de
+          // neuves.
+          //
+          // Sauf si une annulation a echoue : la fiche est alors toujours la,
+          // et c'est justement la cle qui empeche d'en creer une seconde.
+          if (annulations.every(Boolean)) {
+            cleRejeu.current = null;
+          }
+
+          // Le serveur a repondu et a refuse : son message dit pourquoi, il
+          // doit arriver tel quel au vendeur.
+          throw new ErreurServeur(erreur.message ?? 'Erreur inconnue');
         }
 
         crees.push(await reponse.json());
@@ -262,7 +300,20 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
         'Plus tard'
       );
     } catch (e: any) {
-      alerteSimple('Attention', e.message ?? 'Impossible de rejouer cette fiche.');
+      if (estErreurServeur(e)) {
+        alerteSimple('Attention', e.message);
+        return;
+      }
+
+      // Le reseau a lache APRES le depart de la requete. Le serveur l'a
+      // peut-etre recue et enregistre la fiche : l'app ne peut pas le savoir.
+      // On ne dit donc pas « reessaie » -- on envoie verifier d'abord, comme a
+      // la vente. Tant que cet ecran reste ouvert, reappuyer est sans danger
+      // (la meme cle repart et le serveur rend la fiche deja creee).
+      alerteSimple(
+        'Pas de connexion internet',
+        "Le rejeu est peut-etre deja enregistre. Va voir dans « Liste Fiches » : si les fiches y sont, ne les refais pas.",
+      );
     } finally {
       setEnCours(false);
     }

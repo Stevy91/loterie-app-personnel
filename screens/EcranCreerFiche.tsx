@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActionsUniques } from '../actionUnique';
 import { alerteConfirmation, alerteSimple } from '../alerte';
-import { appelApi, ErreurServeur, estErreurServeur } from '../api';
+import { appelApi, ErreurServeur, estErreurServeur, serveurJoignable } from '../api';
 import { messageErreurReseau } from '../fetchAvecTimeout';
 import { obtenirNumeroSeriePosStocke, Utilisateur } from '../auth';
 import { obtenirConfiguration } from '../configuration';
@@ -30,15 +30,6 @@ import { imprimerFichesSunmi } from '../sunmiPrint';
 // importe la fonction de traduction sous le nom « tr ».
 import { t as tr, useLangue } from '../i18n';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
-
-/**
- * Attente maximale du test de connexion joue avant d'envoyer une vente.
- *
- * Court exprès : il ne s'agit pas d'attendre une reponse utile, seulement de
- * savoir si le serveur repond. Au-dela, autant considerer qu'il ne repond pas
- * -- et le vendeur n'attend pas devant son ecran.
- */
-const DELAI_TEST_RESEAU_MS = 5000;
 
 /**
  * Fiche de depart, quand on arrive ici depuis « Rejouer » : les zones et les
@@ -945,35 +936,6 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
       groupe.total += l.montant;
     }
     return groupes;
-  }
-
-  /**
-   * Le serveur repond-il, maintenant ?
-   *
-   * Pose la question AVANT d'envoyer la vente : sans reseau, rien ne part,
-   * donc rien ne peut etre enregistre, et le vendeur n'a aucun doute a lever.
-   *
-   * On interroge le serveur lui-meme et non l'etat du wifi : un POS accroche a
-   * une borne sans internet se declare « connecte » alors qu'aucun appel ne
-   * passe. C'est le cas courant en bord de route.
-   *
-   * Cela retrecit la fenetre, sans la fermer : si la coupure survient apres le
-   * depart de la requete, le serveur peut l'avoir recue et enregistre la fiche
-   * sans que l'app le sache. C'est pour ce cas-la que l'echec d'envoi renvoie
-   * le vendeur vers « Liste Fiches » au lieu de lui dire de reessayer.
-   */
-  async function serveurJoignable(): Promise<boolean> {
-    try {
-      // N'importe quelle reponse suffit, meme une erreur : elle prouve que le
-      // reseau passe. On ne regarde PAS si elle est bonne -- sinon une panne
-      // passagere de cet appel-la empecherait toute vente, alors que la
-      // connexion est la.
-      await appelApi('/configuration', {}, DELAI_TEST_RESEAU_MS);
-      return true;
-    } catch {
-      // Rien n'est revenu, ou le delai est passe : pas de reseau.
-      return false;
-    }
   }
 
   async function validerTicket() {

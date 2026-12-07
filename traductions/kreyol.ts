@@ -166,6 +166,13 @@ export const KREYOL: Record<string, string> = {
     'Fich la PA pati. Li toujou sou ekran an : tann entènèt la tounen epi peze valide ankò.',
   'La fiche est peut-etre deja enregistree. Va voir dans « Liste Fiches » : si elle y est, ne la refais pas.':
     'Fich la ka deja anrejistre. Al gade nan « Lis Fich » : si li la, pa refè l.',
+  // Memes deux avertissements, cote rejeu.
+  "Le rejeu n'a PAS ete envoye. Attends que la connexion revienne et appuie de nouveau sur Rejouer.":
+    'Rejwe a PA pati. Tann entènèt la tounen epi peze Rejwe ankò.',
+  'Le rejeu est peut-etre deja enregistre. Va voir dans « Liste Fiches » : si les fiches y sont, ne les refais pas.':
+    'Rejwe a ka deja anrejistre. Al gade nan « Lis Fich » : si fich yo la, pa refè yo.',
+  "Impossible de charger les zones. Rien n'a ete envoye : reessaie quand la connexion revient.":
+    'Nou pa ka chaje zòn yo. Anyen pa pati : eseye ankò lè entènèt la tounen.',
   // « gratis » s'ecrit pareil dans les deux langues : pas de ligne pour lui.
   'Mariage Gratuit': 'Mariaj Gratis',
   Partager: 'Pataje',
@@ -212,7 +219,6 @@ export const KREYOL: Record<string, string> = {
     'Chwazi youn oswa plizyè zòn pou rejwe menm boul yo.',
   ':boules boule(s) × :zones zone(s) =': ':boules boul × :zones zòn =',
   'Modifier avant de rejouer': 'Chanje anvan ou rejwe',
-  'Impossible de charger les zones.': 'Nou pa ka chaje zòn yo.',
   'Fiche rejouee': 'Fich rejwe',
   ':nb fiches rejouees': ':nb fich rejwe',
   'Nouvelle(s) fiche(s) : :numeros\n\nImprimer maintenant ?':
@@ -220,7 +226,6 @@ export const KREYOL: Record<string, string> = {
   'Imprimer les fiches': 'Enprime fich yo',
   Imprimer: 'Enprime',
   'Plus tard': 'Pita',
-  'Impossible de rejouer cette fiche.': 'Nou pa ka rejwe fich sa a.',
   'Print fiche': 'Enprime fich',
 
   // --- Liste des fiches --------------------------------------------------

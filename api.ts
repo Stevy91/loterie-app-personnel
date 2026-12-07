@@ -32,6 +32,39 @@ export function estErreurServeur(e: unknown): e is ErreurServeur {
   return e instanceof ErreurServeur || (e as any)?.name === 'ErreurServeur';
 }
 
+/** Delai du test de presence du serveur : court, le vendeur attend. */
+const DELAI_TEST_RESEAU_MS = 5000;
+
+/**
+ * Le serveur repond-il, maintenant ?
+ *
+ * A poser AVANT tout envoi qui CREE une fiche (vente, rejeu) : sans reseau,
+ * rien ne part, donc rien ne peut etre enregistre, et le vendeur n'a aucun
+ * doute a lever.
+ *
+ * On interroge le serveur lui-meme et non l'etat du wifi : un POS accroche a
+ * une borne sans internet se declare « connecte » alors qu'aucun appel ne
+ * passe. C'est le cas courant en bord de route.
+ *
+ * Cela retrecit la fenetre, sans la fermer : si la coupure survient apres le
+ * depart de la requete, le serveur peut l'avoir recue et enregistre la fiche
+ * sans que l'app le sache. C'est pour ce cas-la que l'echec d'envoi renvoie
+ * le vendeur vers « Liste Fiches » au lieu de lui dire de reessayer.
+ */
+export async function serveurJoignable(): Promise<boolean> {
+  try {
+    // N'importe quelle reponse suffit, meme une erreur : elle prouve que le
+    // reseau passe. On ne regarde PAS si elle est bonne -- sinon une panne
+    // passagere de cet appel-la empecherait toute vente, alors que la
+    // connexion est la.
+    await appelApi('/configuration', {}, DELAI_TEST_RESEAU_MS);
+    return true;
+  } catch {
+    // Rien n'est revenu, ou le delai est passe : pas de reseau.
+    return false;
+  }
+}
+
 // Gestionnaire appele quand la session n'est plus valide : compte suspendu
 // (403 + compte_suspendu) OU token revoque/expire (401). App.tsx l'enregistre
 // pour deconnecter aussitot vers l'ecran de login.
