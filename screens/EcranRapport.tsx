@@ -8,7 +8,6 @@ import { obtenirNumeroSeriePosStocke, Utilisateur } from '../auth';
 import { obtenirConfiguration } from '../configuration';
 import { imprimerRapportSunmi, LigneRapport } from '../sunmiPrint';
 import { Loterie } from '../types';
-import EcranCompte from './EcranCompte';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
 import { t as tr, useLangue } from '../i18n';
 
@@ -94,7 +93,6 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
   const [rapportGagnant, setRapportGagnant] = useState<RapportFicheGagnant | null>(null);
   const [balanceActuelle, setBalanceActuelle] = useState(0);
   const [dateImpression] = useState(new Date());
-  const [transactionOuvert, setTransactionOuvert] = useState(false);
 
   async function imprimerRapportActif() {
     let titre = '';
@@ -277,10 +275,6 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
     }
   }
 
-  if (transactionOuvert) {
-    return <EcranCompte utilisateur={utilisateur} onRetour={() => setTransactionOuvert(false)} />;
-  }
-
   return (
     <View style={styles.conteneur}>
       <View style={[styles.entete, paddingEntete]}>
@@ -326,16 +320,9 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
             <Text style={styles.boutonTypeTexte}>{tr('F.GAGNANT')}</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.boutonType, { backgroundColor: '#dc2626' }]}
-            activeOpacity={0.85}
-            onPress={() => setTransactionOuvert(true)}
-          >
-            <View style={styles.iconeCercle}>
-              <Ionicons name="swap-horizontal-outline" size={20} color="#fff" />
-            </View>
-            <Text style={styles.boutonTypeTexte}>{tr('TRANSACTION')}</Text>
-          </TouchableOpacity>
+          {/* « TRANSACTION » a ete retire : il ouvrait exactement l'ecran
+              Compte, deja accessible par Parametres > Compte $. Deux chemins
+              vers le meme ecran, avec deux noms differents. */}
         </View>
 
         <TouchableOpacity style={styles.iconeImprimante} onPress={imprimerRapportActif}>

@@ -232,15 +232,11 @@ export const KREYOL: Record<string, string> = {
   Ouverture: 'Ouvèti',
   Fermeture: 'Fèmti',
   'Impossible de charger les fiches.': 'Nou pa ka chaje fich yo.',
-  "Il n'y a aucune fiche a imprimer pour ces filtres.":
-    'Pa gen fich pou enprime ak filtè sa yo.',
-  'Aucune fiche': 'Pa gen fich',
 
   // --- Rapports ----------------------------------------------------------
   PARTIEL: 'PASYÈL',
   'FIN TIRAGE': 'FEN TIRAJ',
   'F.GAGNANT': 'F.GENYEN',
-  TRANSACTION: 'TRANZAKSYON',
   BALANCE: 'BALANS',
   'Rapport Partiel': 'Rapò Pasyèl',
   'Rapport Fin Tirage': 'Rapò Fen Tiraj',
@@ -265,6 +261,7 @@ export const KREYOL: Record<string, string> = {
     'Chwazi yon tip rapò anvan (Pasyèl, Fen Tiraj, F.Genyen).',
   'Aucun resultat': 'Pa gen rezilta',
   'aucun resultat..!': 'pa gen rezilta..!',
+  'Fin de la liste': 'Fen lis la',
   'Aucun resultat pour cette date.': 'Pa gen rezilta pou dat sa a.',
   'Aucun tirage trouve.': 'Nou pa jwenn tiraj.',
   Reessayer: 'Eseye ankò',

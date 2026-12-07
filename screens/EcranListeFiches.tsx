@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
-  ScrollView,
+  FlatList,
   StyleSheet,
   Text,
   TextInput,
@@ -16,9 +16,7 @@ import EcranDetailFiche from './EcranDetailFiche';
 import { useActionsUniques } from '../actionUnique';
 import { alerteConfirmation, alerteSimple } from '../alerte';
 import { appelApi } from '../api';
-import { obtenirNumeroSeriePosStocke, Utilisateur } from '../auth';
-import { obtenirConfiguration } from '../configuration';
-import { imprimerFichesSunmi } from '../sunmiPrint';
+import { Utilisateur } from '../auth';
 import { TicketResponse } from '../types';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
 import { t as tr, useLangue } from '../i18n';
@@ -41,6 +39,26 @@ function versDateApi(date: Date): string {
 }
 
 const MOIS_ABREGES = ['janv.', 'fevr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'aout', 'sept.', 'oct.', 'nov.', 'dec.'];
+
+/** Fiches demandees au serveur a chaque fois. */
+const PAR_PAGE = 10;
+
+/**
+ * Temps d'arret dans la frappe avant d'interroger le serveur.
+ *
+ * La recherche se fait desormais cote serveur : filtrer dans l'app ne verrait
+ * que les pages deja chargees. Sans cette attente, chaque lettre tapee partirait
+ * en appel -- six appels pour « TCK-00 », dont cinq jetes.
+ */
+const ATTENTE_RECHERCHE_MS = 400;
+
+/** La reponse paginee du serveur (voir TicketController::index). */
+interface PageFiches {
+  donnees: TicketResponse[];
+  page: number;
+  pages: number;
+  total: number;
+}
 
 function formaterDateHeure(iso: string): string {
   const date = new Date(iso);
@@ -65,6 +83,22 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
   const [dateFin, setDateFin] = useState(new Date());
   const [rechercheTexte, setRechercheTexte] = useState('');
 
+  // Pagination : on ne demande que dix fiches a la fois, et les suivantes
+  // quand le vendeur arrive au bas de la liste. Avant, la page demandait
+  // TOUTES les fiches de la periode d'un coup, avec leurs mises : en fin de
+  // journee l'appel depassait le delai et la liste restait vide sur un reseau
+  // faible.
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [chargementSuite, setChargementSuite] = useState(false);
+
+  // Le numero de la demande en cours. Une reponse qui revient alors qu'une
+  // demande plus recente est partie (le vendeur a change de filtre, ou tape une
+  // autre lettre) ne doit pas ecraser la liste : sur un reseau lent, les
+  // reponses ne reviennent pas dans l'ordre ou elles sont parties.
+  const demandeCourante = useRef(0);
+
   // Verrou anti double-appui : voir actionUnique.ts.
   const { enCours, lancer } = useActionsUniques();
   const occupe = !!enCours || chargement;
@@ -85,26 +119,71 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
     return () => abonnement.remove();
   }, [ticketSelectionne]);
 
+  // Premier chargement, puis a chaque changement de filtre : « gagnantes » et
+  // « toutes » ne contiennent pas les memes fiches, garder les pages deja
+  // chargees melangerait les deux. Sans attente, celle-ci : le vendeur vient
+  // d'ouvrir l'ecran ou d'appuyer sur un bouton, il attend une reaction.
   useEffect(() => {
     charger();
-  }, []);
+  }, [filtre]);
 
-  async function charger() {
+  // Recherche : on attend que la frappe s'arrete, puis on repart de la page 1.
+  // Le premier rendu est saute, sinon l'ecran chargerait deux fois a
+  // l'ouverture -- une fois par l'effet ci-dessus, une fois ici.
+  const rechercheInitiale = useRef(true);
+  useEffect(() => {
+    if (rechercheInitiale.current) {
+      rechercheInitiale.current = false;
+      return;
+    }
+    const minuteur = setTimeout(() => charger(), ATTENTE_RECHERCHE_MS);
+    return () => clearTimeout(minuteur);
+  }, [rechercheTexte]);
+
+  /** Une page de fiches. `suivante` ajoute a la liste, sinon elle la remplace. */
+  async function charger(suivante = false) {
+    const numeroDemande = ++demandeCourante.current;
+    const pageVoulue = suivante ? page + 1 : 1;
+
     try {
-      setChargement(true);
+      if (suivante) setChargementSuite(true);
+      else setChargement(true);
+
       const params = new URLSearchParams({
         filtre,
         date_debut: versDateApi(dateDebut),
         date_fin: versDateApi(dateFin),
+        page: String(pageVoulue),
+        par_page: String(PAR_PAGE),
       });
+      if (rechercheTexte.trim() !== '') params.set('recherche', rechercheTexte.trim());
+
       const reponse = await appelApi(`/tickets?${params.toString()}`);
-      const data: TicketResponse[] = await reponse.json();
-      setTickets(data);
+      const resultat: PageFiches = await reponse.json();
+
+      // Une demande plus recente est partie entre-temps : cette reponse est
+      // perimee, on la laisse tomber.
+      if (numeroDemande !== demandeCourante.current) return;
+
+      setTickets((prev) => (suivante ? [...prev, ...resultat.donnees] : resultat.donnees));
+      setPage(resultat.page);
+      setPages(resultat.pages);
+      setTotal(resultat.total);
     } catch (e) {
+      if (numeroDemande !== demandeCourante.current) return;
       alerteSimple('Attention', 'Impossible de charger les fiches.');
     } finally {
-      setChargement(false);
+      if (numeroDemande === demandeCourante.current) {
+        setChargement(false);
+        setChargementSuite(false);
+      }
     }
+  }
+
+  /** Bas de la liste atteint : la page suivante, s'il en reste une. */
+  function chargerLaSuite() {
+    if (chargement || chargementSuite || page >= pages) return;
+    charger(true);
   }
 
   function cyclerFiltre() {
@@ -123,43 +202,17 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
         throw new Error(erreur.message);
       }
       setTickets((prev) => prev.filter((t) => t.id !== ticket.id));
+      setTotal((n) => Math.max(0, n - 1));
     } catch (e: any) {
       alerteSimple('Attention', e.message ?? "Impossible d'annuler cette fiche.");
     }
   }
 
-  const ticketsFiltres = tickets.filter((t) =>
-    t.numero_ticket.toLowerCase().includes(rechercheTexte.toLowerCase())
-  );
-
-  async function imprimerListe() {
-    if (ticketsFiltres.length === 0) {
-      alerteSimple('Aucune fiche', "Il n'y a aucune fiche a imprimer pour ces filtres.");
-      return;
-    }
-
-    try {
-      const config = await obtenirConfiguration();
-      const numeroSeriePos = (await obtenirNumeroSeriePosStocke()) ?? String(utilisateur.id);
-      const parent = ticketsFiltres[0].agent?.parent?.name;
-      const soi = ticketsFiltres[0].agent?.name ?? utilisateur.name;
-
-      await imprimerFichesSunmi(ticketsFiltres, {
-        nomCompagnie: config.app_name ?? 'Lotterie',
-        adresseAgent: ticketsFiltres[0].agent?.adresse,
-        adresseProprietaire: ticketsFiltres[0].agent?.proprietaire_adresse,
-        telephoneAgent: utilisateur.telephone,
-        telephoneProprietaire: utilisateur.proprietaire_telephone,
-        posId: numeroSeriePos,
-        vendeurNom: parent ? `${parent} ${soi}` : soi,
-        logoUrl: utilisateur.logo_url ?? config.logo_url ?? undefined,
-        texteFiche: config.text_fiche,
-        afficherQr: config.qr_fiche !== 'Non',
-      });
-    } catch (e: any) {
-      alerteSimple('Impression impossible', e.message ?? "L'imprimante du terminal n'est pas disponible.");
-    }
-  }
+  // « Imprimer la liste » a ete retire. Son bouton etait deja commente, et la
+  // fonction ne pouvait plus marcher : elle reimprimait chaque fiche avec ses
+  // mises, que la liste ne recoit plus (voir TicketController::index). La
+  // remettre demanderait son propre appel au serveur, pour aller chercher les
+  // mises des fiches a imprimer.
 
   if (ticketSelectionne !== null) {
     return (
@@ -181,9 +234,6 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
           <Ionicons name="arrow-back" size={22} color="#333" />
         </TouchableOpacity>
         <Text style={styles.titre}>{filtre === 'gagnantes' ? tr('Fiches Gagnants') : tr('Fiches')}</Text>
-        {/* <TouchableOpacity onPress={imprimerListe} style={{ width: 22 }}>
-          <Ionicons name="print-outline" size={22} color="#333" />
-        </TouchableOpacity> */}
       </View>
 
       <View style={styles.filtres}>
@@ -192,8 +242,10 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
         <TouchableOpacity style={styles.champFiltre} onPress={cyclerFiltre}>
           <Text style={styles.libelleFiltre}>{tr(LIBELLES_FILTRE[filtre])}</Text>
         </TouchableOpacity>
+        {/* Le total de la periode, pas le nombre de fiches deja chargees :
+            c'est le serveur qui compte, l'app n'en a que dix sous la main. */}
         <View style={styles.champFiltre}>
-          <Text style={styles.libelleFiltre}>{ticketsFiltres.length}</Text>
+          <Text style={styles.libelleFiltre}>{total}</Text>
         </View>
       </View>
 
@@ -232,44 +284,58 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
       {chargement ? (
         <ActivityIndicator size="large" style={{ marginTop: 40 }} />
       ) : (
-        <ScrollView contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}>
-          {ticketsFiltres.length === 0 ? (
-            <Text style={styles.vide}>{tr('aucun resultat..!')}</Text>
-          ) : (
-            ticketsFiltres.map((item) => {
-              const estGagnant = ['gagnant', 'partiellement_gagnant'].includes(item.statut) && Number(item.gain_total) > 0;
-              return (
-                <View key={item.id} style={styles.ligne}>
-                  <TouchableOpacity
-                    style={{ flex: 1.3 }}
-                    onPress={() => setTicketSelectionne(item.id)}
-                    // Annulation sur appui long : verrouillee elle aussi, pour
-                    // qu'on ne la lance pas pendant qu'une recherche tourne.
-                    onLongPress={() => {
-                      if (!occupe && item.statut === 'en_attente') confirmerAnnulation(item);
-                    }}
-                  >
-                    <Text style={styles.celluleTicket}>{item.numero_ticket}</Text>
-                  </TouchableOpacity>
-                  <Text style={[styles.cellule, { flex: 1 }]}>{Number(item.montant_total).toFixed(2)}</Text>
-                  {filtre === 'gagnantes' ? (
-                    <Text style={[styles.cellule, { flex: 1 }]}>{Number(item.gain_total).toFixed(2)}</Text>
-                  ) : (
-                    <>
-                      <Text style={[styles.celluleBooleenne, { flex: 1, color: estGagnant ? '#16a34a' : '#dc2626' }]}>
-                        {estGagnant ? tr('Oui') : tr('Non')}
-                      </Text>
-                      <Text style={[styles.celluleBooleenne, { flex: 1.2, color: item.paye ? '#16a34a' : '#dc2626' }]}>
-                        {item.paye ? tr('Oui') : tr('Non')}
-                      </Text>
-                    </>
-                  )}
-                  <Text style={[styles.cellule, { flex: 1 }]}>{formaterDateHeure(item.created_at)}</Text>
-                </View>
-              );
-            })
-          )}
-        </ScrollView>
+        <FlatList
+          data={tickets}
+          keyExtractor={(item) => String(item.id)}
+          contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}
+          // Le vendeur arrive pres du bas : la page suivante part avant qu'il
+          // touche vraiment la fin, pour qu'il n'attende pas devant du vide.
+          onEndReached={chargerLaSuite}
+          onEndReachedThreshold={0.4}
+          // Pas de getItemLayout : la hauteur d'une ligne suit le reglage de
+          // police du telephone, une hauteur annoncee en dur serait fausse sur
+          // un appareil en grands caracteres et le defilement sauterait.
+          ListEmptyComponent={<Text style={styles.vide}>{tr('aucun resultat..!')}</Text>}
+          ListFooterComponent={
+            chargementSuite ? (
+              <ActivityIndicator size="small" style={styles.chargeurBas} />
+            ) : page >= pages && tickets.length > 0 ? (
+              <Text style={styles.finDeListe}>{tr('Fin de la liste')}</Text>
+            ) : null
+          }
+          renderItem={({ item }) => {
+            const estGagnant = ['gagnant', 'partiellement_gagnant'].includes(item.statut) && Number(item.gain_total) > 0;
+            return (
+              <View style={styles.ligne}>
+                <TouchableOpacity
+                  style={{ flex: 1.3 }}
+                  onPress={() => setTicketSelectionne(item.id)}
+                  // Annulation sur appui long : verrouillee elle aussi, pour
+                  // qu'on ne la lance pas pendant qu'une recherche tourne.
+                  onLongPress={() => {
+                    if (!occupe && item.statut === 'en_attente') confirmerAnnulation(item);
+                  }}
+                >
+                  <Text style={styles.celluleTicket}>{item.numero_ticket}</Text>
+                </TouchableOpacity>
+                <Text style={[styles.cellule, { flex: 1 }]}>{Number(item.montant_total).toFixed(2)}</Text>
+                {filtre === 'gagnantes' ? (
+                  <Text style={[styles.cellule, { flex: 1 }]}>{Number(item.gain_total).toFixed(2)}</Text>
+                ) : (
+                  <>
+                    <Text style={[styles.celluleBooleenne, { flex: 1, color: estGagnant ? '#16a34a' : '#dc2626' }]}>
+                      {estGagnant ? tr('Oui') : tr('Non')}
+                    </Text>
+                    <Text style={[styles.celluleBooleenne, { flex: 1.2, color: item.paye ? '#16a34a' : '#dc2626' }]}>
+                      {item.paye ? tr('Oui') : tr('Non')}
+                    </Text>
+                  </>
+                )}
+                <Text style={[styles.cellule, { flex: 1 }]}>{formaterDateHeure(item.created_at)}</Text>
+              </View>
+            );
+          }}
+        />
       )}
     </View>
   );
@@ -356,6 +422,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: '#999',
     marginTop: 30,
+  },
+  chargeurBas: {
+    marginVertical: 16,
+  },
+  finDeListe: {
+    textAlign: 'center',
+    color: '#bbb',
+    fontSize: 12,
+    marginVertical: 16,
   },
   ligne: {
     flexDirection: 'row',
