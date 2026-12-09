@@ -31,12 +31,21 @@ function versDateApi(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+// Moments de tirage reconnus. La liste existe pour ne pas amputer un nom qui
+// n'en porte pas : sans elle, « New York » deviendrait la zone « New » du
+// moment « York ». Une nouvelle plage horaire cote backoffice doit donc etre
+// ajoutee ICI aussi -- « Nuit » manquait, et « Georgia Nuit » s'affichait avec
+// ses numeros mais sans libelle.
+const MOMENTS_TIRAGE = ['matin', 'midi', 'soir', 'nuit'];
+
 // Le nom de la loterie embarque le moment du tirage (ex: "Georgia Matin", "Florida Soir").
 // On separe le nom de base (pour regrouper) du moment affiche.
 function separerNomEtMoment(nom: string): { base: string; moment: string } {
-  const mots = nom.trim().split(' ');
+  const mots = nom.trim().split(/\s+/);
   const dernier = mots[mots.length - 1];
-  if (['Matin', 'Midi', 'Soir'].includes(dernier)) {
+  // Comparaison insensible a la casse : une zone saisie « georgia SOIR »
+  // garde son libelle.
+  if (MOMENTS_TIRAGE.includes(dernier.toLowerCase())) {
     return { base: mots.slice(0, -1).join(' '), moment: dernier };
   }
   return { base: nom, moment: '' };

@@ -323,6 +323,7 @@ export const KREYOL: Record<string, string> = {
   Matin: 'Maten',
   Midi: 'Midi',
   Soir: 'Aswè',
+  Nuit: 'Lannwit',
   'Impossible de charger les numeros gagnants.':
     'Nou pa ka chaje nimewo ki genyen yo.',
   'Impossible de charger les tirages disponibles.':
