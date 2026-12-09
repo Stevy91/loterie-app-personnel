@@ -34,7 +34,7 @@ export default function EcranAccueil({ utilisateur, onNaviguer, onDeconnecter }:
   return (
     <View style={styles.conteneur}>
       <TouchableOpacity onPress={onDeconnecter} style={styles.boutonDeconnexion}>
-        <Ionicons name="power-outline" size={22} color="#dc2626" />
+        <Ionicons name="power-outline" size={26} color="#dc2626" />
       </TouchableOpacity>
 
       {utilisateur.logo_url ? (
@@ -74,12 +74,24 @@ const styles = StyleSheet.create({
     paddingTop: 60,
     backgroundColor: '#f7f7fa',
   },
+  // Pastille blanche posee sur le fond gris, avec la meme ombre que les
+  // cartes du dessous : l'icone seule se perdait dans le coin de l'ecran.
   boutonDeconnexion: {
     position: 'absolute',
     top: 60,
     right: 20,
     zIndex: 1,
-   
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
   },
   logo: {
     width: 100,
