@@ -1,5 +1,16 @@
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { appelApi } from '../api';
 import { Utilisateur } from '../auth';
 import { t as tr, useLangue } from '../i18n';
 
@@ -11,76 +22,258 @@ interface Props {
   onDeconnecter: () => void;
 }
 
+/** Les compteurs et montants du jour, tels que l'API les rend. */
+interface ResumeDuJour {
+  toutes: number;
+  gagnantes: number;
+  supprimees: number;
+  /** Clients gagnants deja venus encaisser. */
+  nb_paye: number;
+  /** Clients gagnants qui peuvent encore se presenter. */
+  nb_non_paye: number;
+}
+
+/** Bleu de la marque SHS Lotto, repris du logo. */
+const BLEU = '#0C3296';
+const BLEU_FONCE = '#06205E';
+
+type CleCompteur = 'toutes' | 'gagnantes' | 'supprimees';
+
 const CARTES: {
   destination: Destination;
   label: string;
   icone: keyof typeof Ionicons.glyphMap;
   couleur: string;
   reserveVente?: boolean;
+  /** Compteur affiche en pastille. « creer » n'en a pas : ce n'est pas une liste. */
+  compteur?: CleCompteur;
 }[] = [
+  // Libelles sans le mot « Liste » : la carte dit de quoi elle parle, pas de
+  // quelle forme d'ecran elle ouvre. Les TITRES des ecrans de liste, eux, le
+  // gardent (App.tsx) -- c'est la qu'il renseigne.
   { destination: 'creer', label: 'Creer Fiche', icone: 'create-outline', couleur: '#6c5ce7', reserveVente: true },
-  { destination: 'liste-toutes', label: 'Liste Fiches', icone: 'reader-outline', couleur: '#e84393' },
-  { destination: 'liste-annulees', label: 'Liste Fiches\nSupprimees', icone: 'trash-outline', couleur: '#00b894' },
-  { destination: 'liste-gagnantes', label: 'Liste Fiches\nGagnantes', icone: 'trophy-outline', couleur: '#e67e22' },
+  { destination: 'liste-toutes', label: 'Fiches', icone: 'reader-outline', couleur: '#e84393', compteur: 'toutes' },
+  { destination: 'liste-annulees', label: 'Fiches\nSupprimees', icone: 'trash-outline', couleur: '#00b894', compteur: 'supprimees' },
+  { destination: 'liste-gagnantes', label: 'Fiches\nGagnantes', icone: 'trophy-outline', couleur: '#e67e22', compteur: 'gagnantes' },
 ];
 
 export default function EcranAccueil({ utilisateur, onNaviguer, onDeconnecter }: Props) {
   useLangue(); // redessine l'ecran quand la langue change
-  // Un agent principal supervise ses sous-agents mais ne vend pas de fiches lui-meme :
-  // seul un sous-agent (ou l'admin) voit la carte "Creer Fiche".
+
+  const [resume, setResume] = useState<ResumeDuJour | null>(null);
+  const [chargement, setChargement] = useState(true);
+  const [rafraichit, setRafraichit] = useState(false);
+
+  // Un agent principal supervise ses sous-agents mais ne vend pas de fiches
+  // lui-meme : seul un sous-agent (ou l'admin) voit la carte "Creer Fiche".
   const peutVendre = utilisateur.role !== 'agent';
   const cartesVisibles = CARTES.filter((carte) => !carte.reserveVente || peutVendre);
 
+  const charger = useCallback(async () => {
+    try {
+      const reponse = await appelApi('/tickets/resume-du-jour');
+      if (reponse.ok) {
+        setResume(await reponse.json());
+      }
+      // Un echec laisse le compteur precedent a l'ecran plutot qu'un zero :
+      // afficher 0 ferait croire au vendeur qu'il n'a rien vendu aujourd'hui.
+    } catch {
+      // Hors reseau : meme raison, on ne touche pas a ce qui est affiche.
+    } finally {
+      setChargement(false);
+      setRafraichit(false);
+    }
+  }, []);
+
+  // L'accueil est demonte quand on ouvre une liste, et remonte au retour :
+  // les compteurs sont donc a jour chaque fois que le vendeur revient ici,
+  // sans qu'il ait a tirer vers le bas.
+  useEffect(() => {
+    charger();
+  }, [charger]);
+
+  const nombre = (cle?: CleCompteur) => (cle && resume ? resume[cle] : null);
+
+  // Un tiret tant que le serveur n'a pas repondu. Afficher « 0 » ferait croire
+  // au vendeur qu'il n'a plus personne a payer, alors qu'on n'en sait rien.
+  const personnes = (valeur?: number) =>
+    valeur === undefined || valeur === null ? '—' : String(valeur);
+
   return (
-    <View style={styles.conteneur}>
-      <TouchableOpacity onPress={onDeconnecter} style={styles.boutonDeconnexion}>
-        <Ionicons name="power-outline" size={26} color="#dc2626" />
-      </TouchableOpacity>
+    <ScrollView
+      style={styles.conteneur}
+      contentContainerStyle={styles.contenu}
+      refreshControl={
+        <RefreshControl
+          refreshing={rafraichit}
+          onRefresh={() => {
+            setRafraichit(true);
+            charger();
+          }}
+          colors={[BLEU]}
+          tintColor={BLEU}
+        />
+      }
+    >
+      <View style={styles.entete}>
+        {utilisateur.logo_url ? (
+          <Image source={{ uri: utilisateur.logo_url }} style={styles.logo} resizeMode="contain" />
+        ) : (
+          <View style={styles.logoPlaceholder}>
+            <Ionicons name="storefront-outline" size={22} color="#bbb" />
+          </View>
+        )}
 
-      {utilisateur.logo_url ? (
-        <Image source={{ uri: utilisateur.logo_url }} style={styles.logo} resizeMode="contain" />
-      ) : (
-        <View style={styles.logoPlaceholder}>
-          <Ionicons name="storefront-outline" size={28} color="#bbb" />
+        <View style={styles.salutation}>
+          <Text style={styles.bonjour}>{tr('Bonjour')} 👋</Text>
+          <Text style={styles.nomUtilisateur} numberOfLines={1}>
+            {utilisateur.name}
+          </Text>
         </View>
-      )}
 
-      <View style={styles.infosUtilisateur}>
-        <Text style={styles.nomUtilisateur}>
-          {/* <Text style={styles.role}>{utilisateur.role} </Text> */}
-          {utilisateur.name}
-        </Text>
-        <Text style={styles.solde}>{tr('Solde')}: {Number(utilisateur.balance).toFixed(2)}</Text>
+        <TouchableOpacity onPress={onDeconnecter} style={styles.boutonDeconnexion}>
+          <Ionicons name="power-outline" size={24} color="#dc2626" />
+        </TouchableOpacity>
+      </View>
+
+      {/* Carte principale : ce que le vendeur veut savoir en ouvrant l'app. */}
+      <View style={styles.carteTotal}>
+        <View style={styles.bulleDecor} />
+
+        <View style={styles.carteTotalHaut}>
+          <View style={styles.carteTotalTextes}>
+            <Text style={styles.carteTotalLibelle}>{tr('Total fiches')}</Text>
+            {chargement ? (
+              <ActivityIndicator color="#fff" style={styles.chargementTotal} />
+            ) : (
+              <Text style={styles.carteTotalNombre}>{resume?.toutes ?? '—'}</Text>
+            )}
+            <Text style={styles.carteTotalJour}>{tr("Aujourd'hui")}</Text>
+          </View>
+
+          <View style={styles.carteTotalIcone}>
+            <Ionicons name="documents-outline" size={28} color="#fff" />
+          </View>
+        </View>
+
+        <View style={styles.separateur} />
+
+        <View style={styles.carteTotalBas}>
+          <Text style={styles.carteTotalBasLibelle}>{tr('Solde')}</Text>
+          <Text style={styles.carteTotalBasValeur}>{Number(utilisateur.balance).toFixed(2)}</Text>
+        </View>
       </View>
 
       <View style={styles.grille}>
-        {cartesVisibles.map((carte) => (
-          <TouchableOpacity key={carte.destination} style={styles.carte} onPress={() => onNaviguer(carte.destination)}>
-            <View style={[styles.iconeCercle, { backgroundColor: carte.couleur }]}>
-              <Ionicons name={carte.icone} size={26} color="#fff" />
-            </View>
-            <Text style={styles.carteTexte}>{tr(carte.label)}</Text>
-          </TouchableOpacity>
-        ))}
+        {cartesVisibles.map((carte) => {
+          const valeur = nombre(carte.compteur);
+          return (
+            <TouchableOpacity
+              key={carte.destination}
+              style={styles.carte}
+              onPress={() => onNaviguer(carte.destination)}
+            >
+              <View style={styles.carteHaut}>
+                <View style={[styles.iconeCercle, { backgroundColor: carte.couleur }]}>
+                  <Ionicons name={carte.icone} size={24} color="#fff" />
+                </View>
+
+                {/* La pastille n'apparait qu'une fois le nombre connu : un
+                    « 0 » affiche pendant le chargement serait un mensonge. */}
+                {valeur !== null && (
+                  <View style={[styles.pastille, { backgroundColor: carte.couleur }]}>
+                    <Text style={styles.pastilleTexte}>{valeur}</Text>
+                  </View>
+                )}
+              </View>
+
+              <Text style={styles.carteTexte}>{tr(carte.label)}</Text>
+              {carte.compteur && <Text style={styles.carteSousTexte}>{tr("Aujourd'hui")}</Text>}
+            </TouchableOpacity>
+          );
+        })}
       </View>
-    </View>
+
+      {/* Combien de CLIENTS gagnants sont deja venus encaisser, et combien
+          peuvent encore se presenter. Des personnes, pas des gourdes : c'est
+          ce que le vendeur doit anticiper avant de fermer. */}
+      <Text style={styles.titreSection}>{tr('Clients gagnants')}</Text>
+
+      <View style={styles.ligneMontants}>
+        <View style={[styles.carteMontant, { borderLeftColor: '#00b894' }]}>
+          <View style={styles.carteMontantEntete}>
+            <Ionicons name="checkmark-circle-outline" size={17} color="#00b894" />
+            <Text style={styles.carteMontantLibelle}>{tr('Deja payes')}</Text>
+          </View>
+          <Text style={[styles.carteMontantValeur, { color: '#00866c' }]}>
+            {personnes(resume?.nb_paye)}
+          </Text>
+        </View>
+
+        <View style={[styles.carteMontant, { borderLeftColor: '#e67e22' }]}>
+          <View style={styles.carteMontantEntete}>
+            <Ionicons name="time-outline" size={17} color="#e67e22" />
+            <Text style={styles.carteMontantLibelle}>{tr('Pas encore payes')}</Text>
+          </View>
+          <Text style={[styles.carteMontantValeur, { color: '#b8600f' }]}>
+            {personnes(resume?.nb_non_paye)}
+          </Text>
+        </View>
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   conteneur: {
     flex: 1,
-    padding: 20,
-    paddingTop: 60,
-    backgroundColor: '#f7f7fa',
+    backgroundColor: '#f4f5fa',
   },
-  // Pastille blanche posee sur le fond gris, avec la meme ombre que les
-  // cartes du dessous : l'icone seule se perdait dans le coin de l'ecran.
+  contenu: {
+    padding: 20,
+    paddingTop: 54,
+    // De quoi faire passer les dernieres cartes au-dessus du bouton « + »,
+    // qui flotte a cheval sur la barre de navigation.
+    paddingBottom: 62,
+  },
+
+  entete: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  logo: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+  },
+  logoPlaceholder: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e5e5e5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  salutation: {
+    flex: 1,
+  },
+  bonjour: {
+    fontSize: 13,
+    color: '#8a8fa3',
+    fontWeight: '600',
+  },
+  nomUtilisateur: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#1b1d29',
+    marginTop: 1,
+  },
+  // Pastille blanche avec la meme ombre que les cartes : l'icone seule se
+  // perdait dans le coin de l'ecran.
   boutonDeconnexion: {
-    position: 'absolute',
-    top: 60,
-    right: 20,
-    zIndex: 1,
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -93,77 +286,186 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     elevation: 4,
   },
-  logo: {
-    width: 100,
-    height: 100,
-    marginTop: 40,
-    alignSelf: 'center',
+
+  carteTotal: {
+    marginTop: 22,
+    backgroundColor: BLEU,
+    borderRadius: 22,
+    padding: 20,
+    overflow: 'hidden',
+    shadowColor: BLEU_FONCE,
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
-  logoPlaceholder: {
-    width: 100,
-    height: 100,
+  // Cercle clair en haut a droite : donne du relief sans degrade, donc sans
+  // dependance supplementaire a installer.
+  bulleDecor: {
+    position: 'absolute',
+    top: -46,
+    right: -36,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  carteTotalHaut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  carteTotalTextes: {
+    flex: 1,
+  },
+  carteTotalLibelle: {
+    color: 'rgba(255,255,255,0.78)',
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  carteTotalNombre: {
+    color: '#fff',
+    fontSize: 46,
+    fontWeight: '800',
+    lineHeight: 52,
+    marginTop: 2,
+  },
+  chargementTotal: {
+    alignSelf: 'flex-start',
+    marginVertical: 14,
+  },
+  carteTotalJour: {
+    color: 'rgba(255,255,255,0.72)',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  carteTotalIcone: {
+    width: 54,
+    height: 54,
     borderRadius: 16,
-    alignSelf: 'center',
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#e5e5e5',
+    backgroundColor: 'rgba(255,255,255,0.16)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  infosUtilisateur: {
+  separateur: {
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    marginTop: 16,
+    marginBottom: 12,
+  },
+  carteTotalBas: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 14,
-    marginBottom: 28,
+    justifyContent: 'space-between',
   },
-  nomUtilisateur: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#222',
-  },
-  role: {
+  carteTotalBasLibelle: {
+    color: 'rgba(255,255,255,0.78)',
+    fontSize: 13,
     fontWeight: '600',
-    color: '#888',
-    textTransform: 'capitalize',
   },
-  solde: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#555',
-    marginTop: 4,
+  carteTotalBasValeur: {
+    color: '#fff',
+    fontSize: 17,
+    fontWeight: '800',
   },
+
   grille: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    marginTop: 30,
-    gap: 30,
+    marginTop: 22,
+    rowGap: 14,
   },
   carte: {
-    width: '40%',
-    aspectRatio: 1,
+    width: '48%',
     backgroundColor: '#fff',
     borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
+    padding: 16,
+    minHeight: 132,
+    justifyContent: 'space-between',
     shadowColor: '#000',
     shadowOpacity: 0.06,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
     elevation: 3,
-    padding: 20,
+  },
+  carteHaut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   iconeCercle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  pastille: {
+    minWidth: 32,
+    height: 26,
+    borderRadius: 13,
+    paddingHorizontal: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pastilleTexte: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '800',
+  },
   carteTexte: {
-    color: '#333',
+    color: '#1b1d29',
     fontWeight: '700',
-    fontSize: 13,
-    textAlign: 'center',
+    fontSize: 14,
+    marginTop: 12,
+  },
+  carteSousTexte: {
+    color: '#9397a8',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+
+  titreSection: {
+    marginTop: 24,
+    marginBottom: 10,
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#1b1d29',
+  },
+  ligneMontants: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  // Filet de couleur a gauche plutot qu'une grosse pastille : la valeur doit
+  // rester la chose la plus visible de la carte.
+  carteMontant: {
+    width: '48%',
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderLeftWidth: 4,
+    padding: 14,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  carteMontantEntete: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  carteMontantLibelle: {
+    flex: 1,
+    color: '#6f7384',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  carteMontantValeur: {
+    fontSize: 19,
+    fontWeight: '800',
+    marginTop: 8,
   },
 });

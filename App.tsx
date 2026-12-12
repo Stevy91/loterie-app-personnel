@@ -192,6 +192,10 @@ export default function App() {
         afficherNav={afficherNav}
         onglet={onglet}
         onChangerOnglet={changerOnglet}
+        onCreer={() => naviguer({ onglet: 'fiche', ecran: 'creer' })}
+        // Meme regle que la carte « Creer Fiche » de l'accueil : un agent
+        // principal supervise mais ne vend pas.
+        afficherCreer={Boolean(utilisateur) && utilisateur?.role !== 'agent'}
         connecte={Boolean(utilisateur)}
       />
     </SafeAreaProvider>
@@ -212,21 +216,52 @@ function Racine({
   afficherNav,
   onglet,
   onChangerOnglet,
+  onCreer,
+  afficherCreer,
   connecte,
 }: {
   contenu: React.ReactNode;
   afficherNav: boolean;
   onglet: Onglet;
   onChangerOnglet: (o: Onglet) => void;
+  onCreer: () => void;
+  afficherCreer: boolean;
   connecte: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  // Hauteur reelle de la barre, mesuree : elle depend de l'encoche du bas,
+  // qui varie d'un appareil a l'autre. C'est elle qui place le bouton « + »
+  // a cheval sur le bord superieur de la barre.
+  const [hauteurBarre, definirHauteurBarre] = useState(0);
 
   return (
     <View style={styles.racine}>
       <StatusBar style="dark" />
       <View style={styles.zoneContenu}>{contenu}</View>
-      {afficherNav && <BarreNavigation onglet={onglet} onChanger={onChangerOnglet} />}
+      {afficherNav && (
+        <View onLayout={(e) => definirHauteurBarre(e.nativeEvent.layout.height)}>
+          <BarreNavigation
+            onglet={onglet}
+            onChanger={onChangerOnglet}
+            creuxCentral={afficherCreer}
+          />
+        </View>
+      )}
+
+      {/* Le bouton est pose ICI, par-dessus toute la page, et non dans la
+          barre : s'il vivait dans la barre, il faudrait reserver de la
+          hauteur au-dessus d'elle, et cette reserve se voyait comme un
+          bandeau blanc de chaque cote du bouton. */}
+      {afficherNav && afficherCreer && hauteurBarre > 0 && (
+        <View
+          pointerEvents="box-none"
+          style={[styles.zoneBoutonCreer, { bottom: hauteurBarre - TAILLE_BOUTON / 2 }]}
+        >
+          <TouchableOpacity style={styles.boutonCreer} onPress={onCreer}>
+            <Ionicons name="add" size={32} color="#fff" />
+          </TouchableOpacity>
+        </View>
+      )}
       {connecte && insets.top > 0 && (
         <View pointerEvents="none" style={[styles.bandeStatut, { height: insets.top }]} />
       )}
@@ -367,7 +402,32 @@ function EcranConnexion({ onConnecte }: { onConnecte: (u: Utilisateur) => void }
   );
 }
 
+/** Diametre du bouton rond « + » de la barre de navigation. */
+const TAILLE_BOUTON = 58;
+
 const styles = StyleSheet.create({
+  zoneBoutonCreer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  boutonCreer: {
+    width: TAILLE_BOUTON,
+    height: TAILLE_BOUTON,
+    borderRadius: TAILLE_BOUTON / 2,
+    backgroundColor: '#6c5ce7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    // Le lisere blanc detache le rond du contenu qui defile derriere lui.
+    borderWidth: 4,
+    borderColor: '#fff',
+    shadowColor: '#6c5ce7',
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
   racine: {
     flex: 1,
     // Fond blanc force : l'app ne suit PAS le mode sombre du systeme (sinon les

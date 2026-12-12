@@ -22,6 +22,16 @@ export const KREYOL: Record<string, string> = {
   Parametre: 'Reglaj',
 
   // --- Accueil et menus --------------------------------------------------
+  'Bonjour': 'Bonjou',
+  'Total fiches': 'Total fich',
+  "Aujourd'hui": 'Jodi a',
+  // « Solde » est traduit plus bas, avec les libelles du compte.
+  'Clients gagnants': 'Kliyan ki genyen',
+  'Deja payes': 'Deja peye',
+  'Pas encore payes': 'Poko peye',
+  // « Fiches » est traduit plus bas, avec les libelles de la liste.
+  'Fiches\nSupprimees': 'Fich\nEfase',
+  'Fiches\nGagnantes': 'Fich\nKi Genyen',
   'Creer Fiche': 'Kreye Fich',
   'Liste Fiches': 'Lis Fich',
   'Liste Fiches\nSupprimees': 'Lis Fich\nEfase',
