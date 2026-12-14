@@ -155,8 +155,27 @@ export default function EcranListeFiches({ filtre, utilisateur, onRetour }: Prop
   // liste. Un echec reste silencieux -- le selecteur garde « Tout » et la
   // liste fonctionne, ce serait une alerte pour rien.
   useEffect(() => {
-    chargerZones().then(setLoteries);
+    rafraichirZones();
   }, []);
+
+  /**
+   * Relit la liste des zones.
+   *
+   * Appelee aussi a chaque ouverture du selecteur : une zone ajoutee dans le
+   * backoffice -- une nouvelle ville, ou un troisieme tirage dans une ville
+   * existante -- doit s'y trouver sans qu'on ait a fermer et rouvrir le POS.
+   */
+  async function rafraichirZones() {
+    const zones = await chargerZones();
+    // null = le serveur n'a pas repondu : on garde les zones deja connues
+    // plutot que de vider le selecteur sur une coupure de reseau.
+    if (zones === null) return;
+    setLoteries(zones);
+
+    // La zone choisie vient d'etre desactivee : revenir a « Tout », sinon le
+    // champ afficherait un nom qui n'est plus dans la liste.
+    if (loterieId > 0 && !zones.some((z) => z.id === loterieId)) setLoterieId(0);
+  }
 
   // Recherche : on attend que la frappe s'arrete, puis on repart de la page 1.
   // Le premier rendu est saute, sinon l'ecran chargerait deux fois a
@@ -286,7 +305,7 @@ export default function EcranListeFiches({ filtre, utilisateur, onRetour }: Prop
             sa droite. */}
         <TouchableOpacity
           style={[styles.champFiltre, styles.champZone]}
-          onPress={() => setSelecteurVisible(true)}
+          onPress={() => { setSelecteurVisible(true); rafraichirZones(); }}
         >
           <Text style={styles.libelleFiltre} numberOfLines={1}>{libelleZone}</Text>
           <Ionicons name="chevron-down" size={12} color="#666" />

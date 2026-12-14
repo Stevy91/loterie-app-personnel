@@ -99,8 +99,31 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
   // Les zones des l'ouverture de l'ecran, et non a l'ouverture d'un rapport :
   // les trois rapports s'en servent maintenant, pas seulement « Fin Tirage ».
   useEffect(() => {
-    chargerZones().then(setLoteries);
+    rafraichirZones();
   }, []);
+
+  /**
+   * Relit la liste des zones.
+   *
+   * Appelee aussi a chaque ouverture du selecteur : une zone ajoutee dans le
+   * backoffice -- une nouvelle ville, ou un troisieme tirage dans une ville
+   * existante -- doit s'y trouver sans qu'on ait a fermer et rouvrir le POS.
+   */
+  async function rafraichirZones() {
+    const zones = await chargerZones();
+    // null = le serveur n'a pas repondu : on garde les zones deja connues
+    // plutot que de vider le selecteur sur une coupure de reseau.
+    if (zones === null) return;
+    setLoteries(zones);
+
+    // La zone choisie vient d'etre desactivee : revenir a « Tout », et jeter
+    // le resultat affiche, qui portait sur une zone qui n'existe plus.
+    if (loterieChoisie && !zones.some((z) => z.id === loterieChoisie.id)) {
+      setLoterieChoisie(null);
+      setRapport(null);
+      setRapportGagnant(null);
+    }
+  }
 
   /**
    * Changer de zone efface le resultat affiche.
@@ -122,7 +145,10 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
     return (
       <View style={{ flex: 1 }}>
         <Text style={styles.labelFiltre}>{tr('Tirage')}</Text>
-        <TouchableOpacity style={[styles.champFiltre, styles.champZone]} onPress={() => setSelecteurVisible(true)}>
+        <TouchableOpacity
+          style={[styles.champFiltre, styles.champZone]}
+          onPress={() => { setSelecteurVisible(true); rafraichirZones(); }}
+        >
           <Text style={styles.libelleFiltre} numberOfLines={1}>{loterieChoisie?.nom ?? tr('Tout')}</Text>
           <Ionicons name="chevron-down" size={12} color="#666" />
         </TouchableOpacity>

@@ -36,16 +36,21 @@ export function parOrdreDeJournee(a: Loterie, b: Loterie): number {
 /**
  * Les zones du proprietaire, rangees pour l'affichage.
  *
- * Un echec reste silencieux et rend une liste vide : le selecteur garde alors
- * « Tout » et l'ecran reste utilisable. Une alerte ici ferait du bruit pour
- * un filtre dont le vendeur peut se passer.
+ * Rend `null` -- et non une liste vide -- quand le serveur n'a pas repondu.
+ * L'appelant garde alors les zones qu'il connait deja au lieu de vider son
+ * selecteur sur une coupure de reseau. Une liste vide, elle, veut dire que
+ * le proprietaire n'a vraiment aucune zone active.
+ *
+ * L'echec reste silencieux : une alerte ferait du bruit pour un filtre dont
+ * le vendeur peut se passer, l'ecran restant utilisable sans lui.
  */
-export async function chargerZones(): Promise<Loterie[]> {
+export async function chargerZones(): Promise<Loterie[] | null> {
   try {
     const reponse = await appelApi('/loteries');
+    if (!reponse.ok) return null;
     const donnees: Loterie[] = await reponse.json();
     return [...donnees].sort(parOrdreDeJournee);
   } catch (e) {
-    return [];
+    return null;
   }
 }
