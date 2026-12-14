@@ -33,9 +33,15 @@ interface ResumeDuJour {
   nb_non_paye: number;
 }
 
-/** Bleu de la marque SHS Lotto, repris du logo. */
-const BLEU = '#0C3296';
-const BLEU_FONCE = '#06205E';
+/**
+ * Le bleu des cartes de l'ecran Parametre (« Tirage Disponible »).
+ *
+ * Une seule valeur pour les deux ecrans : deux bleus proches mais differents
+ * se remarquent quand on passe de l'un a l'autre, et donnent l'impression de
+ * deux applications collees ensemble.
+ */
+const BLEU = '#2563eb';
+const BLEU_FONCE = '#1e40af';
 
 type CleCompteur = 'toutes' | 'gagnantes' | 'supprimees';
 

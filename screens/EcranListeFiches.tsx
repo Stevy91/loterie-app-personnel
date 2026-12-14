@@ -3,6 +3,8 @@ import {
   ActivityIndicator,
   BackHandler,
   FlatList,
+  Modal,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -17,7 +19,7 @@ import { useActionsUniques } from '../actionUnique';
 import { alerteConfirmation, alerteSimple } from '../alerte';
 import { appelApi } from '../api';
 import { Utilisateur } from '../auth';
-import { TicketResponse } from '../types';
+import { Loterie, TicketResponse } from '../types';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
 import { t as tr, useLangue } from '../i18n';
 
@@ -28,11 +30,44 @@ interface Props {
   onRetour: () => void;
 }
 
-const LIBELLES_FILTRE: Record<'toutes' | 'gagnantes' | 'annulees', string> = {
-  toutes: 'Tout',
-  gagnantes: 'Gagnantes',
-  annulees: 'Annulees',
+/** Le titre de l'ecran, selon la carte de l'accueil par laquelle on est entre. */
+const TITRES: Record<'toutes' | 'gagnantes' | 'annulees', string> = {
+  toutes: 'Fiches',
+  gagnantes: 'Fiches Gagnants',
+  annulees: 'Fiches Supprimees',
 };
+
+/**
+ * Les plages horaires que le nom d'une zone peut porter.
+ *
+ * Liste jumelle de Loterie::MOMENTS cote backoffice et de MOMENTS_TIRAGE dans
+ * EcranNumeroGagnant : une nouvelle plage doit etre ajoutee aux trois.
+ */
+const MOMENTS_TIRAGE = ['matin', 'midi', 'soir', 'nuit'];
+
+/** Le nom sans son moment : « Georgia Matin » -> « georgia ». */
+function nomDeBase(nom: string): string {
+  const mots = nom.trim().split(/\s+/);
+  if (mots.length > 1 && MOMENTS_TIRAGE.includes(mots[mots.length - 1].toLowerCase())) {
+    return mots.slice(0, -1).join(' ').toLowerCase();
+  }
+  return nom.toLowerCase();
+}
+
+/**
+ * Range les zones comme la journee se deroule : par ville, puis par heure de
+ * fermeture.
+ *
+ * Trier sur le nom seul rangerait « Georgia Nuit » (23h20) entre « Georgia
+ * Matin » et « Georgia Soir », par le simple fait que N vient avant S dans
+ * l'alphabet. Meme regle que Loterie::cleTriJournee cote backoffice.
+ */
+function parOrdreDeJournee(a: Loterie, b: Loterie): number {
+  const baseA = nomDeBase(a.nom);
+  const baseB = nomDeBase(b.nom);
+  if (baseA !== baseB) return baseA < baseB ? -1 : 1;
+  return String(a.heure_fermeture).localeCompare(String(b.heure_fermeture));
+}
 
 function versDateApi(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -71,17 +106,23 @@ function formaterDateHeure(iso: string): string {
   return `${jour} ${mois} ${String(heures).padStart(2, '0')}:${minutes} ${suffixe}`;
 }
 
-export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, onRetour }: Props) {
+export default function EcranListeFiches({ filtre, utilisateur, onRetour }: Props) {
   useLangue(); // redessine l'ecran quand la langue change
   const paddingEntete = usePaddingEntete();
   // Marge basse : evite que la derniere ligne passe sous la barre de navigation.
   const insets = useSafeAreaInsets();
   const [tickets, setTickets] = useState<TicketResponse[]>([]);
   const [chargement, setChargement] = useState(true);
-  const [filtre, setFiltre] = useState(filtreInitial);
   const [dateDebut, setDateDebut] = useState(new Date());
   const [dateFin, setDateFin] = useState(new Date());
   const [rechercheTexte, setRechercheTexte] = useState('');
+
+  // Filtre par zone. 0 = toutes les zones, l'etat de depart. Le tri des fiches
+  // se fait sur le serveur : l'app n'a que dix fiches sous la main, trier ici
+  // ne verrait pas celles des pages suivantes.
+  const [loteries, setLoteries] = useState<Loterie[]>([]);
+  const [loterieId, setLoterieId] = useState(0);
+  const [selecteurVisible, setSelecteurVisible] = useState(false);
 
   // Pagination : on ne demande que dix fiches a la fois, et les suivantes
   // quand le vendeur arrive au bas de la liste. Avant, la page demandait
@@ -119,13 +160,29 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
     return () => abonnement.remove();
   }, [ticketSelectionne]);
 
-  // Premier chargement, puis a chaque changement de filtre : « gagnantes » et
-  // « toutes » ne contiennent pas les memes fiches, garder les pages deja
-  // chargees melangerait les deux. Sans attente, celle-ci : le vendeur vient
-  // d'ouvrir l'ecran ou d'appuyer sur un bouton, il attend une reaction.
+  // Premier chargement, puis a chaque changement de zone : on repart de la
+  // page 1. Garder les pages deja chargees melangerait les fiches de l'ancienne
+  // zone et de la nouvelle. Sans attente, celle-ci : le vendeur vient de
+  // choisir dans la liste, il attend une reaction.
   useEffect(() => {
     charger();
-  }, [filtre]);
+  }, [filtre, loterieId]);
+
+  // Les zones du proprietaire, pour la liste deroulante. Une seule fois a
+  // l'ouverture : elles ne changent pas pendant que le vendeur consulte sa
+  // liste. Un echec reste silencieux -- le selecteur garde « Tout » et la
+  // liste fonctionne, ce serait une alerte pour rien.
+  useEffect(() => {
+    (async () => {
+      try {
+        const reponse = await appelApi('/loteries');
+        const donnees: Loterie[] = await reponse.json();
+        setLoteries([...donnees].sort(parOrdreDeJournee));
+      } catch (e) {
+        // Liste deroulante vide : le vendeur voit toutes ses fiches.
+      }
+    })();
+  }, []);
 
   // Recherche : on attend que la frappe s'arrete, puis on repart de la page 1.
   // Le premier rendu est saute, sinon l'ecran chargerait deux fois a
@@ -157,6 +214,7 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
         par_page: String(PAR_PAGE),
       });
       if (rechercheTexte.trim() !== '') params.set('recherche', rechercheTexte.trim());
+      if (loterieId > 0) params.set('loterie_id', String(loterieId));
 
       const reponse = await appelApi(`/tickets?${params.toString()}`);
       const resultat: PageFiches = await reponse.json();
@@ -186,9 +244,8 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
     charger(true);
   }
 
-  function cyclerFiltre() {
-    setFiltre((prev) => (prev === 'toutes' ? 'gagnantes' : prev === 'gagnantes' ? 'annulees' : 'toutes'));
-  }
+  /** Le libelle du selecteur : la zone choisie, ou « Tout ». */
+  const libelleZone = loteries.find((l) => l.id === loterieId)?.nom ?? tr('Tout');
 
   function confirmerAnnulation(ticket: TicketResponse) {
     alerteConfirmation('Annuler la fiche', tr('Supprimer la fiche :numero ?', { numero: ticket.numero_ticket }), () => annuler(ticket), 'Oui');
@@ -233,14 +290,21 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
         <TouchableOpacity hitSlop={TOUCHE_RETOUR} onPress={onRetour} style={styles.iconeRetour}>
           <Ionicons name="arrow-back" size={22} color="#333" />
         </TouchableOpacity>
-        <Text style={styles.titre}>{filtre === 'gagnantes' ? tr('Fiches Gagnants') : tr('Fiches')}</Text>
+        <Text style={styles.titre}>{tr(TITRES[filtre])}</Text>
       </View>
 
       <View style={styles.filtres}>
         <SelecteurDate date={dateDebut} onChangerDate={setDateDebut} style={styles.champFiltre} texteStyle={styles.libelleFiltre} />
         <SelecteurDate date={dateFin} onChangerDate={setDateFin} style={styles.champFiltre} texteStyle={styles.libelleFiltre} />
-        <TouchableOpacity style={styles.champFiltre} onPress={cyclerFiltre}>
-          <Text style={styles.libelleFiltre}>{tr(LIBELLES_FILTRE[filtre])}</Text>
+        {/* Le choix de la zone. La fleche signale que le champ s'ouvre : sans
+            elle, il a l'air d'une simple etiquette, comme la case du total a
+            sa droite. */}
+        <TouchableOpacity
+          style={[styles.champFiltre, styles.champZone]}
+          onPress={() => setSelecteurVisible(true)}
+        >
+          <Text style={styles.libelleFiltre} numberOfLines={1}>{libelleZone}</Text>
+          <Ionicons name="chevron-down" size={12} color="#666" />
         </TouchableOpacity>
         {/* Le total de la periode, pas le nombre de fiches deja chargees :
             c'est le serveur qui compte, l'app n'en a que dix sous la main. */}
@@ -248,6 +312,47 @@ export default function EcranListeFiches({ filtre: filtreInitial, utilisateur, o
           <Text style={styles.libelleFiltre}>{total}</Text>
         </View>
       </View>
+
+      {/* La liste des zones. Une modale plutot qu'un menu deroulant maison :
+          elle se ferme avec le bouton retour du POS, et la liste defile toute
+          seule quand le proprietaire a plus de zones que l'ecran n'en tient. */}
+      <Modal
+        visible={selecteurVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelecteurVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.fondModal}
+          activeOpacity={1}
+          onPress={() => setSelecteurVisible(false)}
+        >
+          <View style={styles.carteModal}>
+            <Text style={styles.titreModal}>{tr('Choisir un tirage')}</Text>
+            <ScrollView>
+              {[{ id: 0, nom: tr('Tout') }, ...loteries].map((zone) => (
+                <TouchableOpacity
+                  key={zone.id}
+                  style={styles.ligneModal}
+                  onPress={() => {
+                    setSelecteurVisible(false);
+                    // Reposer le meme choix ne doit pas relancer l'appel :
+                    // l'effet ne part que si la valeur change vraiment.
+                    setLoterieId(zone.id);
+                  }}
+                >
+                  <Text
+                    style={[styles.texteLigneModal, zone.id === loterieId ? styles.texteLigneModalChoisie : null]}
+                  >
+                    {zone.nom}
+                  </Text>
+                  {zone.id === loterieId && <Ionicons name="checkmark" size={16} color="#2563eb" />}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <TouchableOpacity
         style={[styles.boutonRecherche, occupe ? styles.boutonRechercheInactif : null]}
@@ -379,6 +484,51 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#333',
     fontWeight: '600',
+  },
+  // Le nom d'une zone est plus long que « Tout » : il doit pouvoir se couper
+  // sans pousser la case du total hors de l'ecran.
+  champZone: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+  },
+  fondModal: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+  },
+  carteModal: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    paddingVertical: 14,
+    // Jamais plus des trois quarts de l'ecran : au-dela, la liste defile.
+    maxHeight: '75%',
+  },
+  titreModal: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#111827',
+    paddingHorizontal: 18,
+    paddingBottom: 10,
+  },
+  ligneModal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+    paddingHorizontal: 18,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f1f1',
+  },
+  texteLigneModal: {
+    fontSize: 14,
+    color: '#374151',
+  },
+  texteLigneModalChoisie: {
+    color: '#2563eb',
+    fontWeight: '700',
   },
   // Verrou anti double-appui : le bouton doit se voir eteint, sinon le vendeur
   // croit que son appui n'a pas ete pris et insiste.

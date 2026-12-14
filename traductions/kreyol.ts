@@ -241,7 +241,9 @@ export const KREYOL: Record<string, string> = {
   // --- Liste des fiches --------------------------------------------------
   Fiches: 'Fich',
   'Fiches Gagnants': 'Fich ki genyen',
+  'Fiches Supprimees': 'Fich efase',
   Tout: 'Tout',
+  'Choisir un tirage': 'Chwazi yon tiraj',
   Gagnantes: 'Ki genyen',
   Annulees: 'Anile',
   'Rechercher un fiche': 'Chèche yon fich',
