@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import SelecteurDate from '../composants/SelecteurDate';
 import { alerteSimple } from '../alerte';
@@ -8,6 +8,7 @@ import { obtenirNumeroSeriePosStocke, Utilisateur } from '../auth';
 import { obtenirConfiguration } from '../configuration';
 import { imprimerRapportSunmi, LigneRapport } from '../sunmiPrint';
 import { Loterie } from '../types';
+import { chargerZones } from '../zones';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
 import { t as tr, useLangue } from '../i18n';
 
@@ -93,6 +94,41 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
   const [rapportGagnant, setRapportGagnant] = useState<RapportFicheGagnant | null>(null);
   const [balanceActuelle, setBalanceActuelle] = useState(0);
   const [dateImpression] = useState(new Date());
+  const [selecteurVisible, setSelecteurVisible] = useState(false);
+
+  // Les zones des l'ouverture de l'ecran, et non a l'ouverture d'un rapport :
+  // les trois rapports s'en servent maintenant, pas seulement « Fin Tirage ».
+  useEffect(() => {
+    chargerZones().then(setLoteries);
+  }, []);
+
+  /**
+   * Changer de zone efface le resultat affiche.
+   *
+   * Sans cela, la ligne « Tirage : » suivait le nouveau choix pendant que les
+   * chiffres restaient ceux de l'ancienne zone -- et le papier sortait avec
+   * cette contradiction imprimee dessus.
+   */
+  function choisirZone(zone: Loterie | null) {
+    setSelecteurVisible(false);
+    if ((zone?.id ?? 0) === (loterieChoisie?.id ?? 0)) return;
+    setLoterieChoisie(zone);
+    setRapport(null);
+    setRapportGagnant(null);
+  }
+
+  /** Le champ « Tirage », identique dans les trois rapports. */
+  function ChampTirage() {
+    return (
+      <View style={{ flex: 1 }}>
+        <Text style={styles.labelFiltre}>{tr('Tirage')}</Text>
+        <TouchableOpacity style={[styles.champFiltre, styles.champZone]} onPress={() => setSelecteurVisible(true)}>
+          <Text style={styles.libelleFiltre} numberOfLines={1}>{loterieChoisie?.nom ?? tr('Tout')}</Text>
+          <Ionicons name="chevron-down" size={12} color="#666" />
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   async function imprimerRapportActif() {
     let titre = '';
@@ -105,7 +141,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
       }
       titre = 'Rapport Partiel';
       lignes = [
-        { label: 'Tirage :', valeur: tr('Tout') },
+        { label: 'Tirage :', valeur: loterieChoisie?.nom ?? tr('Tout') },
         { label: 'Date :', valeur: formaterDateAffichage(datePartiel) },
         { label: "Date D'impression :", valeur: formaterDateAffichage(dateImpression) },
         { label: 'Fiche Vendu :', valeur: String(rapport.fiche_vendu) },
@@ -119,6 +155,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
       }
       titre = 'Rapport Fiche Gagnant';
       lignes = [
+        { label: 'Tirage :', valeur: loterieChoisie?.nom ?? tr('Tout') },
         { label: 'Date :', valeur: `${formaterDateAffichage(dateGagnantDebut)} - ${formaterDateAffichage(dateGagnantFin)}` },
         { label: 'Fiche Gagnant :', valeur: String(rapportGagnant.fiche_gagnant) },
         { label: 'Total Mise :', valeur: rapportGagnant.total_mise.toFixed(0) },
@@ -189,6 +226,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
         date_debut: versDateApi(datePartiel),
         date_fin: versDateApi(datePartiel),
       });
+      if (loterieChoisie) params.set('loterie_id', String(loterieChoisie.id));
       const reponse = await appelApi(`/rapports/fin-tirage?${params.toString()}`);
       const data: RapportFinTirage = await reponse.json();
       setRapport(data);
@@ -211,6 +249,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
         date_debut: versDateApi(dateGagnantDebut),
         date_fin: versDateApi(dateGagnantFin),
       });
+      if (loterieChoisie) params.set('loterie_id', String(loterieChoisie.id));
       const reponse = await appelApi(`/rapports/fiche-gagnant?${params.toString()}`);
       const data: RapportFicheGagnant = await reponse.json();
       setRapportGagnant(data);
@@ -221,7 +260,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
     }
   }
 
-  async function ouvrirFinTirage() {
+  function ouvrirFinTirage() {
     setRapportActif('fin_tirage');
     setRapport(null);
 
@@ -229,30 +268,6 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
       .then((reponse) => reponse.json())
       .then((data) => setBalanceActuelle(Number(data.balance)))
       .catch(() => {});
-
-    if (loteries.length === 0) {
-      try {
-        const reponse = await appelApi('/loteries');
-        const data: Loterie[] = await reponse.json();
-        setLoteries(data);
-      } catch (e) {
-        // silencieux : le filtre "Tirage" restera sur "Tout"
-      }
-    }
-  }
-
-  function cyclerLoterie() {
-    if (loteries.length === 0) return;
-    if (loterieChoisie === null) {
-      setLoterieChoisie(loteries[0]);
-      return;
-    }
-    const indexActuel = loteries.findIndex((l) => l.id === loterieChoisie.id);
-    if (indexActuel === loteries.length - 1) {
-      setLoterieChoisie(null);
-    } else {
-      setLoterieChoisie(loteries[indexActuel + 1]);
-    }
   }
 
   async function rechercher() {
@@ -333,7 +348,13 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
           <>
             <Text style={styles.sousTitre}>{tr('Rapport Partiel')}</Text>
 
-            <SelecteurDate date={datePartiel} onChangerDate={setDatePartiel} style={styles.champFiltreSeul} texteStyle={styles.libelleFiltreSeul} />
+            <View style={styles.filtres}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.labelFiltre}>{tr('Date')}</Text>
+                <SelecteurDate date={datePartiel} onChangerDate={setDatePartiel} style={styles.champFiltre} texteStyle={styles.libelleFiltre} />
+              </View>
+              <ChampTirage />
+            </View>
 
             <TouchableOpacity style={styles.boutonRechercheRond} onPress={rechercherPartiel} disabled={chargement}>
               {chargement ? <ActivityIndicator color="#fff" /> : <Ionicons name="search" size={22} color="#fff" />}
@@ -341,7 +362,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
 
             {rapport && (
               <View style={styles.detail}>
-                <LigneDetail label={tr('Tirage :')} valeur={tr('Tout')} />
+                <LigneDetail label={tr('Tirage :')} valeur={loterieChoisie?.nom ?? tr('Tout')} />
                 <LigneDetail label={tr('Date :')} valeur={formaterDateAffichage(datePartiel)} />
                 <LigneDetail label={tr("Date D'impression :")} valeur={formaterDateAffichage(dateImpression)} />
                 <LigneDetail label={tr('Fiche Vendu :')} valeur={String(rapport.fiche_vendu)} />
@@ -365,6 +386,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
                 <Text style={styles.labelFiltre}>A</Text>
                 <SelecteurDate date={dateGagnantFin} onChangerDate={setDateGagnantFin} style={styles.champFiltre} texteStyle={styles.libelleFiltre} />
               </View>
+              <ChampTirage />
             </View>
 
             <TouchableOpacity style={styles.boutonRecherche} onPress={rechercherFicheGagnant} disabled={chargement}>
@@ -373,6 +395,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
 
             {rapportGagnant && (
               <View style={styles.detail}>
+                <LigneDetail label={tr('Tirage :')} valeur={loterieChoisie?.nom ?? tr('Tout')} />
                 <LigneDetail label={tr('Date :')} valeur={`${formaterDateAffichage(dateGagnantDebut)} - ${formaterDateAffichage(dateGagnantFin)}`} />
                 <LigneDetail label={tr('Fiche Gagnant :')} valeur={String(rapportGagnant.fiche_gagnant)} />
                 <LigneDetail label={tr('Total Mise :')} valeur={rapportGagnant.total_mise.toFixed(0)} />
@@ -400,12 +423,7 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
                 <Text style={styles.labelFiltre}>A</Text>
                 <SelecteurDate date={dateFin} onChangerDate={setDateFin} style={styles.champFiltre} texteStyle={styles.libelleFiltre} />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.labelFiltre}>{tr('Tirage')}</Text>
-                <TouchableOpacity style={styles.champFiltre} onPress={cyclerLoterie}>
-                  <Text style={styles.libelleFiltre}>{loterieChoisie?.nom ?? tr('Tout')}</Text>
-                </TouchableOpacity>
-              </View>
+              <ChampTirage />
             </View>
 
             <TouchableOpacity style={styles.boutonRecherche} onPress={rechercher} disabled={chargement}>
@@ -434,6 +452,39 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
           </>
         )}
       </ScrollView>
+
+      {/* La liste des zones, partagee par les trois rapports. Une modale
+          plutot qu'un menu maison : elle se ferme avec le bouton retour du
+          POS, et defile quand le proprietaire a plus de zones que l'ecran
+          n'en tient. */}
+      <Modal
+        visible={selecteurVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelecteurVisible(false)}
+      >
+        <TouchableOpacity style={styles.fondModal} activeOpacity={1} onPress={() => setSelecteurVisible(false)}>
+          <View style={styles.carteModal}>
+            <Text style={styles.titreModal}>{tr('Choisir un tirage')}</Text>
+            <ScrollView>
+              <TouchableOpacity style={styles.ligneModal} onPress={() => choisirZone(null)}>
+                <Text style={[styles.texteLigneModal, loterieChoisie === null ? styles.texteLigneModalChoisie : null]}>
+                  {tr('Tout')}
+                </Text>
+                {loterieChoisie === null && <Ionicons name="checkmark" size={16} color="#2563eb" />}
+              </TouchableOpacity>
+              {loteries.map((zone) => (
+                <TouchableOpacity key={zone.id} style={styles.ligneModal} onPress={() => choisirZone(zone)}>
+                  <Text style={[styles.texteLigneModal, zone.id === loterieChoisie?.id ? styles.texteLigneModalChoisie : null]}>
+                    {zone.nom}
+                  </Text>
+                  {zone.id === loterieChoisie?.id && <Ionicons name="checkmark" size={16} color="#2563eb" />}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -516,20 +567,9 @@ const styles = StyleSheet.create({
     marginTop: 16,
     marginBottom: 12,
   },
-  champFiltreSeul: {
-    backgroundColor: '#f5f5f5',
-    borderRadius: 8,
-    paddingVertical: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  libelleFiltreSeul: {
-    fontSize: 13,
-    color: '#333',
-    fontWeight: '600',
-    paddingVertical: 10,
-    textAlign: 'center',
-  },
+  // champFiltreSeul / libelleFiltreSeul retires : le rapport Partiel avait un
+  // champ de date pleine largeur, il partage maintenant la rangee avec le
+  // champ « Tirage » et reprend donc les styles des deux autres rapports.
   boutonRechercheRond: {
     backgroundColor: '#e67e22',
     width: 48,
@@ -580,6 +620,51 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     paddingVertical: 8,
     textAlign: 'center',
+  },
+  // Le nom d'une zone est plus long qu'une date : il doit pouvoir se couper
+  // sans pousser les autres champs hors de l'ecran.
+  champZone: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+  },
+  fondModal: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+  },
+  carteModal: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    paddingVertical: 14,
+    // Jamais plus des trois quarts de l'ecran : au-dela, la liste defile.
+    maxHeight: '75%',
+  },
+  titreModal: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#111827',
+    paddingHorizontal: 18,
+    paddingBottom: 10,
+  },
+  ligneModal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+    paddingHorizontal: 18,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f1f1',
+  },
+  texteLigneModal: {
+    fontSize: 14,
+    color: '#374151',
+  },
+  texteLigneModalChoisie: {
+    color: '#2563eb',
+    fontWeight: '700',
   },
   boutonRecherche: {
     backgroundColor: '#e67e22',

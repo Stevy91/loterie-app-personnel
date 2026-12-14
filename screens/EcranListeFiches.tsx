@@ -20,6 +20,7 @@ import { alerteConfirmation, alerteSimple } from '../alerte';
 import { appelApi } from '../api';
 import { Utilisateur } from '../auth';
 import { Loterie, TicketResponse } from '../types';
+import { chargerZones } from '../zones';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
 import { t as tr, useLangue } from '../i18n';
 
@@ -37,37 +38,6 @@ const TITRES: Record<'toutes' | 'gagnantes' | 'annulees', string> = {
   annulees: 'Fiches Supprimees',
 };
 
-/**
- * Les plages horaires que le nom d'une zone peut porter.
- *
- * Liste jumelle de Loterie::MOMENTS cote backoffice et de MOMENTS_TIRAGE dans
- * EcranNumeroGagnant : une nouvelle plage doit etre ajoutee aux trois.
- */
-const MOMENTS_TIRAGE = ['matin', 'midi', 'soir', 'nuit'];
-
-/** Le nom sans son moment : « Georgia Matin » -> « georgia ». */
-function nomDeBase(nom: string): string {
-  const mots = nom.trim().split(/\s+/);
-  if (mots.length > 1 && MOMENTS_TIRAGE.includes(mots[mots.length - 1].toLowerCase())) {
-    return mots.slice(0, -1).join(' ').toLowerCase();
-  }
-  return nom.toLowerCase();
-}
-
-/**
- * Range les zones comme la journee se deroule : par ville, puis par heure de
- * fermeture.
- *
- * Trier sur le nom seul rangerait « Georgia Nuit » (23h20) entre « Georgia
- * Matin » et « Georgia Soir », par le simple fait que N vient avant S dans
- * l'alphabet. Meme regle que Loterie::cleTriJournee cote backoffice.
- */
-function parOrdreDeJournee(a: Loterie, b: Loterie): number {
-  const baseA = nomDeBase(a.nom);
-  const baseB = nomDeBase(b.nom);
-  if (baseA !== baseB) return baseA < baseB ? -1 : 1;
-  return String(a.heure_fermeture).localeCompare(String(b.heure_fermeture));
-}
 
 function versDateApi(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -140,6 +110,18 @@ export default function EcranListeFiches({ filtre, utilisateur, onRetour }: Prop
   // reponses ne reviennent pas dans l'ordre ou elles sont parties.
   const demandeCourante = useRef(0);
 
+  /**
+   * Le vendeur a-t-il vraiment fait glisser la liste ?
+   *
+   * Sans ce verrou, FlatList appelle onEndReached des l'affichage quand les
+   * dix premieres lignes ne remplissent pas l'ecran : le bas de la liste est
+   * alors deja visible. La page 2 partait donc dans la MEME seconde que la
+   * page 1, sans que personne n'ait touche l'ecran -- le journal du serveur
+   * le montre ligne apres ligne. Le vendeur recevait vingt fiches d'un coup
+   * au lieu de dix.
+   */
+  const aFaitGlisser = useRef(false);
+
   // Verrou anti double-appui : voir actionUnique.ts.
   const { enCours, lancer } = useActionsUniques();
   const occupe = !!enCours || chargement;
@@ -173,15 +155,7 @@ export default function EcranListeFiches({ filtre, utilisateur, onRetour }: Prop
   // liste. Un echec reste silencieux -- le selecteur garde « Tout » et la
   // liste fonctionne, ce serait une alerte pour rien.
   useEffect(() => {
-    (async () => {
-      try {
-        const reponse = await appelApi('/loteries');
-        const donnees: Loterie[] = await reponse.json();
-        setLoteries([...donnees].sort(parOrdreDeJournee));
-      } catch (e) {
-        // Liste deroulante vide : le vendeur voit toutes ses fiches.
-      }
-    })();
+    chargerZones().then(setLoteries);
   }, []);
 
   // Recherche : on attend que la frappe s'arrete, puis on repart de la page 1.
@@ -203,8 +177,14 @@ export default function EcranListeFiches({ filtre, utilisateur, onRetour }: Prop
     const pageVoulue = suivante ? page + 1 : 1;
 
     try {
-      if (suivante) setChargementSuite(true);
-      else setChargement(true);
+      if (suivante) {
+        setChargementSuite(true);
+      } else {
+        setChargement(true);
+        // Nouvelle liste : le glissement precedent ne compte plus, sinon la
+        // page 2 repartirait toute seule au changement de zone ou de date.
+        aFaitGlisser.current = false;
+      }
 
       const params = new URLSearchParams({
         filtre,
@@ -242,6 +222,11 @@ export default function EcranListeFiches({ filtre, utilisateur, onRetour }: Prop
   function chargerLaSuite() {
     if (chargement || chargementSuite || page >= pages) return;
     charger(true);
+  }
+
+  function auBasDeLaListe() {
+    if (!aFaitGlisser.current) return;
+    chargerLaSuite();
   }
 
   /** Le libelle du selecteur : la zone choisie, ou « Tout ». */
@@ -395,7 +380,9 @@ export default function EcranListeFiches({ filtre, utilisateur, onRetour }: Prop
           contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}
           // Le vendeur arrive pres du bas : la page suivante part avant qu'il
           // touche vraiment la fin, pour qu'il n'attende pas devant du vide.
-          onEndReached={chargerLaSuite}
+          // Mais seulement s'il a lui-meme fait glisser la liste.
+          onScrollBeginDrag={() => { aFaitGlisser.current = true; }}
+          onEndReached={auBasDeLaListe}
           onEndReachedThreshold={0.4}
           // Pas de getItemLayout : la hauteur d'une ligne suit le reglage de
           // police du telephone, une hauteur annoncee en dur serait fausse sur
@@ -404,7 +391,15 @@ export default function EcranListeFiches({ filtre, utilisateur, onRetour }: Prop
           ListFooterComponent={
             chargementSuite ? (
               <ActivityIndicator size="small" style={styles.chargeurBas} />
-            ) : page >= pages && tickets.length > 0 ? (
+            ) : page < pages ? (
+              // Filet de securite : dix lignes ne remplissent pas l'ecran de
+              // tous les POS. Sur ceux-la, la liste ne glisse pas, le bas
+              // n'est jamais « atteint », et sans ce bouton le vendeur
+              // resterait bloque sur ses dix premieres fiches.
+              <TouchableOpacity style={styles.boutonSuite} onPress={chargerLaSuite}>
+                <Text style={styles.boutonSuiteTexte}>{tr('Voir les :n suivantes', { n: PAR_PAGE })}</Text>
+              </TouchableOpacity>
+            ) : tickets.length > 0 ? (
               <Text style={styles.finDeListe}>{tr('Fin de la liste')}</Text>
             ) : null
           }
@@ -575,6 +570,21 @@ const styles = StyleSheet.create({
   },
   chargeurBas: {
     marginVertical: 16,
+  },
+  boutonSuite: {
+    marginHorizontal: 16,
+    marginVertical: 14,
+    paddingVertical: 11,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#d8ddf0',
+    backgroundColor: '#f5f7fd',
+    alignItems: 'center',
+  },
+  boutonSuiteTexte: {
+    color: '#2563eb',
+    fontWeight: '600',
+    fontSize: 13,
   },
   finDeListe: {
     textAlign: 'center',

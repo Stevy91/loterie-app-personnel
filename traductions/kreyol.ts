@@ -282,6 +282,7 @@ export const KREYOL: Record<string, string> = {
   'Aucun resultat': 'Pa gen rezilta',
   'aucun resultat..!': 'pa gen rezilta..!',
   'Fin de la liste': 'Fen lis la',
+  'Voir les :n suivantes': 'Wè :n ki vin apre yo',
   'Aucun resultat pour cette date.': 'Pa gen rezilta pou dat sa a.',
   'Aucun tirage trouve.': 'Nou pa jwenn tiraj.',
   Reessayer: 'Eseye ankò',
