@@ -10,6 +10,14 @@ const LARGEUR_PAPIER_PIXELS = 384; // papier 58mm
 const LARGEUR_LOGO_PIXELS = 180; // logo imprime plus petit que la pleine largeur
 const SEPARATEUR = '********************************\n';
 
+/**
+ * Colonnes utilisables sur une ligne : le papier 58 mm en tient 32 a la police
+ * 32, mais a 32 pile le dernier caractere passe sur une ligne a part. Meme
+ * valeur que CARACTERES_PAR_LIGNE cote ESC/POS, ou les largeurs servent de
+ * poids : une somme de 31 y tombe donc juste elle aussi.
+ */
+const COLONNES_LIGNE = 31;
+
 export interface EnteteRecu {
   nomCompagnie: string;
   // "Addresse" : l'adresse propre du vendeur (agent/sous-agent).
@@ -389,13 +397,46 @@ export async function imprimerRapportSunmi(titre: string, lignes: LigneRapport[]
   await imprimerBloc(() => composerRapport(titre, lignes, entete));
 }
 
+/**
+ * Imprime une suite de « libelle ........ valeur » sur toute la largeur du
+ * papier, la valeur finissant toujours a la colonne 31.
+ *
+ * Les deux colonnes etaient figees a 16 et 11, soit 27 des 31 colonnes : il
+ * restait un blanc a droite alors que « Date D'impression : » (19 signes)
+ * sortait coupe en « Date D'impressio », et « Tennessee Matin » en
+ * « Tennessee M ».
+ *
+ * Les largeurs se calculent ligne par ligne, et non une fois pour tout le
+ * bloc : un libelle court doit pouvoir laisser passer une valeur longue. Les
+ * valeurs restent alignees entre elles, puisque c'est leur bord droit qui est
+ * fixe -- c'est ce que veut dire les caler a droite.
+ */
+async function imprimerLignesLabelValeur(lignes: LigneRapport[]): Promise<void> {
+  for (const { label, valeur } of lignes) {
+    if (label.length + valeur.length <= COLONNES_LIGNE) {
+      await imprimante.printColumnsText(
+        [label, valeur],
+        [COLONNES_LIGNE - valeur.length, valeur.length],
+        ['left', 'right']
+      );
+    } else if (valeur.length <= COLONNES_LIGNE) {
+      // Une plage de dates fait 27 signes a elle seule : aucun libelle ne tient
+      // a cote. La valeur descend d'une ligne plutot que d'etre tronquee.
+      await imprimante.printColumnsText([label], [COLONNES_LIGNE], ['left']);
+      await imprimante.printColumnsText([valeur], [COLONNES_LIGNE], ['right']);
+    } else {
+      // Plus large que le papier : au pilote de replier, sinon il couperait.
+      await imprimante.printColumnsText([label], [COLONNES_LIGNE], ['left']);
+      await imprimante.printText(`${valeur}\n`);
+    }
+  }
+}
+
 async function composerRapport(titre: string, lignes: LigneRapport[], entete: EnteteRecu): Promise<void> {
   await imprimerEntete(entete, titre);
 
   await imprimante.setAlignment('left');
-  for (const ligne of lignes) {
-    await imprimante.printColumnsText([ligne.label, ligne.valeur], [16, 11], ['left', 'right']);
-  }
+  await imprimerLignesLabelValeur(lignes);
   await imprimante.setAlignment('center');
   await imprimante.printText(SEPARATEUR);
 
@@ -429,16 +470,20 @@ async function composerTransactions(
   await imprimerEntete(entete, t('Rapport Transaction'));
 
   await imprimante.setAlignment('left');
-  await imprimante.printColumnsText([t('Solde'), `${resume.balance.toFixed(0)} HTG`], [16, 11], ['left', 'right']);
-  await imprimante.printColumnsText([t('Total Recharge'), `${resume.totalRecharge.toFixed(0)} HTG`], [16, 11], ['left', 'right']);
-  await imprimante.printColumnsText([t('Total Retrait'), `${resume.totalRetrait.toFixed(0)} HTG`], [16, 11], ['left', 'right']);
+  await imprimerLignesLabelValeur([
+    { label: t('Solde'), valeur: `${resume.balance.toFixed(0)} HTG` },
+    { label: t('Total Recharge'), valeur: `${resume.totalRecharge.toFixed(0)} HTG` },
+    { label: t('Total Retrait'), valeur: `${resume.totalRetrait.toFixed(0)} HTG` },
+  ]);
   await imprimante.setAlignment('center');
   await imprimante.printText(SEPARATEUR);
 
   await imprimante.setAlignment('left');
   for (const t of transactions) {
-    await imprimante.printColumnsText([t.ref_code, t.type], [16, 11], ['left', 'right']);
-    await imprimante.printColumnsText([t.dateAffichee, `${t.montant.toFixed(0)} HTG`], [16, 11], ['left', 'right']);
+    // 16 + 15 : meme largeur totale que le reste du papier. A 16 + 11, une
+    // reference un peu longue sortait coupee avec du blanc a cote.
+    await imprimante.printColumnsText([t.ref_code, t.type], [16, 15], ['left', 'right']);
+    await imprimante.printColumnsText([t.dateAffichee, `${t.montant.toFixed(0)} HTG`], [16, 15], ['left', 'right']);
   }
   await imprimante.setAlignment('center');
   await imprimante.printText(SEPARATEUR);
