@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import SelecteurDate from '../composants/SelecteurDate';
+import { useRechargerAuRetourDuReseau } from '../composants/BandeauHorsLigne';
 import { alerteSimple } from '../alerte';
 import { appelApi } from '../api';
 import { obtenirNumeroSeriePosStocke, Utilisateur } from '../auth';
@@ -101,6 +102,10 @@ export default function EcranRapport({ utilisateur, onRetour }: Props) {
   useEffect(() => {
     rafraichirZones();
   }, []);
+
+  // Retour du reseau : le selecteur de zones etait vide si l'ecran s'est
+  // ouvert pendant la coupure. Le rapport, lui, reste lance par le vendeur.
+  useRechargerAuRetourDuReseau(rafraichirZones);
 
   /**
    * Relit la liste des zones.

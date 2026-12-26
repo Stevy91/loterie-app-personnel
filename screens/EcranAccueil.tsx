@@ -12,6 +12,7 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { appelApi } from '../api';
 import { Utilisateur } from '../auth';
+import { useRechargerAuRetourDuReseau } from '../composants/BandeauHorsLigne';
 import { t as tr, useLangue } from '../i18n';
 
 export type Destination = 'creer' | 'liste-toutes' | 'liste-annulees' | 'liste-gagnantes';
@@ -97,6 +98,11 @@ export default function EcranAccueil({ utilisateur, onNaviguer, onDeconnecter }:
   useEffect(() => {
     charger();
   }, [charger]);
+
+  // Pendant la coupure, les compteurs affiches sont ceux d'avant : des que le
+  // reseau revient, on les reprend au serveur sans que le vendeur ait a tirer
+  // la page vers le bas.
+  useRechargerAuRetourDuReseau(charger);
 
   const nombre = (cle?: CleCompteur) => (cle && resume ? resume[cle] : null);
 

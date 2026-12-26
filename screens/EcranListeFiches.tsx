@@ -19,6 +19,7 @@ import { useActionsUniques } from '../actionUnique';
 import { alerteConfirmation, alerteSimple } from '../alerte';
 import { appelApi } from '../api';
 import { Utilisateur } from '../auth';
+import { useRechargerAuRetourDuReseau } from '../composants/BandeauHorsLigne';
 import { Loterie, TicketResponse } from '../types';
 import { chargerZones } from '../zones';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
@@ -157,6 +158,13 @@ export default function EcranListeFiches({ filtre, utilisateur, onRetour }: Prop
   useEffect(() => {
     rafraichirZones();
   }, []);
+
+  // Retour du reseau : la page affichee et le selecteur de zones sont repris
+  // au serveur. Une liste ouverte pendant la coupure etait vide.
+  useRechargerAuRetourDuReseau(() => {
+    charger();
+    rafraichirZones();
+  });
 
   /**
    * Relit la liste des zones.

@@ -7,6 +7,7 @@ import { appelApi } from '../api';
 import { Tirage } from '../types';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
 import { t as tr, useLangue } from '../i18n';
+import { useRechargerAuRetourDuReseau } from '../composants/BandeauHorsLigne';
 
 interface Props {
   onRetour: () => void;
@@ -62,6 +63,10 @@ export default function EcranNumeroGagnant({ onRetour }: Props) {
   useEffect(() => {
     charger();
   }, []);
+
+  // Retour du reseau : l'ecran se remplit tout seul, sans que le vendeur
+  // ait a ressortir puis revenir.
+  useRechargerAuRetourDuReseau(charger);
 
   async function charger() {
     try {

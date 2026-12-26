@@ -8,6 +8,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import { alerteSimple } from './alerte';
 import { appelApi, definirGestionnaireSuspension } from './api';
+import BandeauHorsLigne, { useHorsLigne } from './composants/BandeauHorsLigne';
 import { connecter, deconnecter, mettreAJourUtilisateurStocke, recupererSession, Utilisateur } from './auth';
 import { API_URL } from './config';
 import { fetchAvecTimeout } from './fetchAvecTimeout';
@@ -233,10 +234,13 @@ function Racine({
   // qui varie d'un appareil a l'autre. C'est elle qui place le bouton « + »
   // a cheval sur le bord superieur de la barre.
   const [hauteurBarre, definirHauteurBarre] = useState(0);
+  const horsLigne = useHorsLigne();
 
   return (
     <View style={styles.racine}>
-      <StatusBar style="dark" />
+      {/* Sous le bandeau rouge, l'heure et la batterie passent en blanc. */}
+      <StatusBar style={horsLigne ? 'light' : 'dark'} />
+      {horsLigne && <BandeauHorsLigne hautInset={insets.top} />}
       <View style={styles.zoneContenu}>{contenu}</View>
       {afficherNav && (
         <View onLayout={(e) => definirHauteurBarre(e.nativeEvent.layout.height)}>
@@ -262,7 +266,9 @@ function Racine({
           </TouchableOpacity>
         </View>
       )}
-      {connecte && insets.top > 0 && (
+      {/* Pas d'aplat blanc quand le bandeau est la : il repeindrait en blanc
+          la bande rouge qui remonte sous l'horloge. */}
+      {connecte && !horsLigne && insets.top > 0 && (
         <View pointerEvents="none" style={[styles.bandeStatut, { height: insets.top }]} />
       )}
       <PopupGlobal />

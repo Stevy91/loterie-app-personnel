@@ -29,6 +29,7 @@ import { imprimerFichesSunmi } from '../sunmiPrint';
 // « t » est deja pris dans ce fichier par une variable de ticket : on
 // importe la fonction de traduction sous le nom « tr ».
 import { t as tr, useLangue } from '../i18n';
+import { useRechargerAuRetourDuReseau } from '../composants/BandeauHorsLigne';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
 
 /**
@@ -212,6 +213,15 @@ export default function EcranCreerFiche({ utilisateur, onRetour, depart }: Props
   useEffect(() => {
     chargerDonnees();
   }, []);
+
+  // Retour du reseau, mais SEULEMENT si la liste des tirages est restee vide :
+  // l'ecran s'est ouvert sans reseau et le vendeur ne peut rien saisir. Si les
+  // tirages sont deja la, on ne recharge pas -- chargerDonnees() reinitialise
+  // le tirage choisi, et une coupure d'une seconde effacerait le travail en
+  // cours sur la grille.
+  useRechargerAuRetourDuReseau(() => {
+    if (tirages.length === 0) chargerDonnees();
+  });
 
   async function chargerDonnees() {
     try {

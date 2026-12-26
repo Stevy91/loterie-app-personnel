@@ -12,6 +12,7 @@
     "@expo/vector-icons": "^15.1.1",
     "@mitsuharu/react-native-sunmi-printer-library": "^2.4.0",
     "@react-native-community/datetimepicker": "8.4.4",
+    "@react-native-community/netinfo": "11.4.1",
     "expo": "~54.0.34",
     "expo-application": "~7.0.8",
     "expo-camera": "~17.0.10",

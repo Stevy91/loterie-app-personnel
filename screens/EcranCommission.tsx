@@ -7,6 +7,7 @@ import { appelApi } from '../api';
 import { Utilisateur } from '../auth';
 import { TOUCHE_RETOUR, usePaddingEntete } from './enteteEcran';
 import { t as tr, useLangue } from '../i18n';
+import { useRechargerAuRetourDuReseau } from '../composants/BandeauHorsLigne';
 
 interface Props {
   utilisateur: Utilisateur;
@@ -34,6 +35,10 @@ export default function EcranCommission({ utilisateur, onRetour }: Props) {
   useEffect(() => {
     rechercher();
   }, []);
+
+  // Retour du reseau : l'ecran se remplit tout seul, sans que le vendeur
+  // ait a ressortir puis revenir.
+  useRechargerAuRetourDuReseau(rechercher);
 
   async function rechercher() {
     try {

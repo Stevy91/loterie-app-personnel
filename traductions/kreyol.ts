@@ -409,4 +409,5 @@ export const KREYOL: Record<string, string> = {
   Oui: 'Wi',
   Non: 'Non',
   OK: 'OK',
+  'Connecte-toi au WiFi ou active tes donnees mobiles pour continuer a vendre.': 'Konekte w sou WiFi oswa aktive done mobil ou pou w ka kontinye vann.',
 };

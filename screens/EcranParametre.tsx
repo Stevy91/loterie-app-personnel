@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { alerteSimple } from '../alerte';
 import { appelApi, appelApiFichier } from '../api';
 import { Utilisateur } from '../auth';
+import { useRechargerAuRetourDuReseau } from '../composants/BandeauHorsLigne';
 import EcranCommission from './EcranCommission';
 import EcranCompte from './EcranCompte';
 import EcranImprimante from './EcranImprimante';
@@ -32,11 +33,19 @@ export default function EcranParametre({ utilisateur, onDeconnecter }: Props) {
   const [televersementEnCours, setTeleversementEnCours] = useState(false);
 
   useEffect(() => {
+    chargerConfiguration();
+  }, []);
+
+  // Retour du reseau : la configuration manquait si l'ecran s'est ouvert
+  // pendant la coupure.
+  useRechargerAuRetourDuReseau(chargerConfiguration);
+
+  function chargerConfiguration() {
     appelApi('/configuration')
       .then((reponse) => reponse.json())
       .then(setConfiguration)
       .catch(() => {});
-  }, []);
+  }
 
   async function telechargerLogo() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
