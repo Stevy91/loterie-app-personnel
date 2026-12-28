@@ -61,10 +61,6 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
 
   useEffect(() => {
     charger();
-
-  // Retour du reseau : l'ecran se remplit tout seul, sans que le vendeur
-  // ait a ressortir puis revenir.
-  useRechargerAuRetourDuReseau(charger);
     appelApi('/configuration')
       .then((reponse) => reponse.json())
       .then((config) => {
@@ -73,6 +69,10 @@ export default function EcranDetailFiche({ ticketId, utilisateur, onRetour }: Pr
       })
       .catch(() => {});
   }, [ticketId]);
+
+  // Retour du reseau : l'ecran se remplit tout seul, sans que le vendeur
+  // ait a ressortir puis revenir.
+  useRechargerAuRetourDuReseau(charger);
 
   async function charger() {
     try {
