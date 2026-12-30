@@ -44,6 +44,19 @@
         {
           "cameraPermission": "L'application utilise la camera pour scanner le QR code des fiches."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icone-notification.png",
+          "color": "#6c5ce7"
+        }
+      ],
+      [
+        "./plugins/grande-icone-notification",
+        {
+          "icon": "./assets/icone-app.png"
+        }
       ]
     ],
     "extra": {

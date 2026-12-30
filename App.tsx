@@ -9,6 +9,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { alerteSimple } from './alerte';
 import { appelApi, definirGestionnaireSuspension } from './api';
 import BandeauHorsLigne, { useHorsLigne } from './composants/BandeauHorsLigne';
+import { useNotificationsResultats } from './notifications';
 import { connecter, deconnecter, mettreAJourUtilisateurStocke, recupererSession, Utilisateur } from './auth';
 import { API_URL } from './config';
 import { fetchAvecTimeout } from './fetchAvecTimeout';
@@ -27,6 +28,11 @@ export default function App() {
   const [utilisateur, setUtilisateur] = useState<Utilisateur | null>(null);
   const [onglet, setOnglet] = useState<Onglet>('fiche');
   const [ecran, setEcran] = useState<'accueil' | Destination>('accueil');
+
+  // Fait sonner le telephone quand un resultat tombe, quel que soit l'ecran
+  // affiche : branche ici, et pas dans un ecran, pour survivre a la
+  // navigation. S'arrete tout seul a la deconnexion.
+  useNotificationsResultats(utilisateur !== null);
 
   // Pile de navigation : permet au bouton retour du POS de revenir a l'ecran
   // precedent au lieu de fermer l'application. Un ref (et non un state) pour que
