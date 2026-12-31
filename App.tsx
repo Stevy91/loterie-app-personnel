@@ -32,7 +32,11 @@ export default function App() {
   // Fait sonner le telephone quand un resultat tombe, quel que soit l'ecran
   // affiche : branche ici, et pas dans un ecran, pour survivre a la
   // navigation. S'arrete tout seul a la deconnexion.
-  useNotificationsResultats(utilisateur !== null);
+  //
+  // L'utilisateur entier et non « utilisateur !== null » : l'heure du
+  // dernier resultat annonce est gardee par compte, pour que le rattrapage
+  // a l'ouverture ne melange pas deux vendeurs sur la meme tablette.
+  useNotificationsResultats(utilisateur);
 
   // Pile de navigation : permet au bouton retour du POS de revenir a l'ecran
   // precedent au lieu de fermer l'application. Un ref (et non un state) pour que
